@@ -60,10 +60,10 @@ A transform can invent details, and the model reading it never sees the image to
 Python 3.10 or newer. No system packages are needed.
 
 ```bash
-pip install "git+https://github.com/Ismaelnrj/Seivings.git"
+pip install seivings
 
 # with the MCP server for AI agents
-pip install "seivings[mcp] @ git+https://github.com/Ismaelnrj/Seivings.git"
+pip install "seivings[mcp]"
 ```
 
 For the `claude` engine, set your key: `export ANTHROPIC_API_KEY=...`.

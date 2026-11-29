@@ -1,0 +1,8 @@
+Chats
+Deploy fails on CI
+Refactor auth module
+SQL index question
+Weekly planning
+My deploy fails with Error: ENOENT: no such file or directory, open '/app/config/prod.json'. It worked yesterday.
+The build step no longer copies the config folder. Check the Dockerfile: the COPY line was changed to COPY src/ ./src/ in the last commit.
+Yes, that was it. Thanks! How do I stop this from happening again?

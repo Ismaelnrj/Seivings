@@ -141,3 +141,72 @@ def test_cli_json_and_out_dir(tmp_path, capsys):
 def test_cli_reports_bad_files(tmp_path, capsys):
     assert cli.main([str(tmp_path / "missing.png")]) == 1
     assert "missing.png" in capsys.readouterr().err
+
+
+def _ui_image(rows, size=15, fg=(20, 20, 20), width=1100):
+    from PIL import ImageFont
+    font = ImageFont.truetype(SANS, size)
+    pitch = round(size * 1.8)
+    img = Image.new("RGB", (width, pitch * len(rows) + 40), "white")
+    d = ImageDraw.Draw(img)
+    for i, (left, right) in enumerate(rows):
+        d.text((20, 20 + i * pitch), left, font=font, fill=fg)
+        d.text((520, 20 + i * pitch), right, font=font, fill=fg)
+    return img
+
+
+UI_ROWS = [
+    ("Deploy fails on CI", "My deploy fails with a missing config file."),
+    ("Refactor auth module", "The build step no longer copies the folder."),
+    ("SQL index question", "Check the Dockerfile and the last commit."),
+    ("Weekly planning", "Thanks, that fixed it for the whole team."),
+]
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _word_recall(truth: str, got: str) -> float:
+    import collections
+    import re
+    def words(t):
+        return [w.lower().strip(".,:'") for w in re.findall(r"[A-Za-z0-9$%@/.:'+\-]+", t)]
+    tw, gw = collections.Counter(words(truth)), collections.Counter(words(got))
+    return sum(min(c, gw[w]) for w, c in tw.items()) / max(1, sum(tw.values()))
+
+
+@needs_ocr
+def test_real_chat_screenshot_uses_text_mode():
+    # Regression: a sidebar next to chat bubbles once looked like code
+    # indentation, and layout mode then glued words ("Deployfailson").
+    res = convert(FIXTURES / "chat.png")
+    assert res.mode == "text"
+    for phrase in ("My deploy fails with", "no longer copies the config folder"):
+        assert phrase in res.text
+
+
+@needs_ocr
+@pytest.mark.parametrize("name", ["chat", "dashboard", "settings"])
+def test_real_screenshots_word_recall(name):
+    # Floors for the current engine on real browser screenshots. Raise them
+    # when accuracy improves; a drop below them is a regression.
+    floor = {"chat": 0.7, "dashboard": 0.9, "settings": 0.6}[name]
+    res = convert(FIXTURES / f"{name}.png")
+    truth = (FIXTURES / f"{name}.txt").read_text()
+    assert _word_recall(truth, res.text) >= floor
+
+
+@needs_ocr
+def test_monospace_detection():
+    from seivings import ocr as o
+    assert o.is_monospace(o.run(render(CODE, MONO, 20))) is True
+    assert o.is_monospace(o.run(render(PROSE, SANS, 20))) is False
+
+
+@needs_ocr
+def test_faint_gray_captions_are_kept():
+    # Regression: light gray UI captions vanished under global binarization.
+    rows = [(left, "") for left, _ in UI_ROWS] + [("", r) for _, r in UI_ROWS]
+    res = convert_image(_ui_image(rows, size=13, fg=(161, 161, 170)))
+    found = sum(phrase in res.text for phrase in ("Deploy fails", "auth module", "index question"))
+    assert found >= 2

@@ -130,12 +130,26 @@ def preprocess(img: Image.Image) -> Image.Image:
             break
     if median < 110:
         gray = ImageOps.invert(gray)
+        median = 255 - median
     short = min(gray.size)
     if short < MIN_SHORT_SIDE:
         factor = min(MAX_UPSCALE, MIN_SHORT_SIDE / short)
         if factor > 1.15:
             size = (round(gray.width * factor), round(gray.height * factor))
             gray = gray.resize(size, Image.LANCZOS)
+    # Faint text: Tesseract binarizes with one global threshold, so light
+    # gray captions on white (common in UIs) fall on the white side and
+    # vanish. Stretch levels relative to the background so anything clearly
+    # darker than it becomes dark. Only for light screenshots without large
+    # dark panels (a dark sidebar would turn solid black and hide its text).
+    if median >= 200:
+        hist = gray.histogram()
+        dark = sum(hist[:100]) / max(1, gray.width * gray.height)
+        if dark < 0.08:
+            lo = max(0, median - 140)
+            hi = median - 10
+            scale = 255 / (hi - lo)
+            gray = gray.point(lambda v: 0 if v <= lo else 255 if v >= hi else round((v - lo) * scale))
     return gray
 
 
@@ -308,6 +322,7 @@ def to_code(result: OCRResult) -> str:
         for a, b in zip(lines, lines[1:])
     ]
     pitch = statistics.median(pitches) if pitches else 0
+    space_w = _space_width(lines, char_w)
 
     out: list[str] = []
     prev_cy = None
@@ -324,12 +339,7 @@ def to_code(result: OCRResult) -> str:
 
         parts = [" " * max(0, indent), line[0].text]
         for prev, w in zip(line, line[1:]):
-            # Ink to ink distance in cells, minus the typical blank margin
-            # glyphs leave inside their cells. It does not depend on the
-            # recognized text length, which OCR sometimes gets wrong. Zero
-            # means Tesseract split one token in two.
-            gap = (w.left - prev.right) / char_w - BEARING
-            parts.append(" " * max(0, round(gap)))
+            parts.append(" " * _spaces(w.left - prev.right, space_w, char_w))
             parts.append(w.text)
         out.append(_straight_quotes("".join(parts).rstrip()))
     return "\n".join(out).strip("\n")
@@ -347,14 +357,67 @@ def _straight_quotes(text: str) -> str:
 # their neighbors. Tuned on rendered DejaVu Sans Mono and JetBrains Mono.
 BEARING = 0.3
 
+
+def _space_width(lines: list[list[Word]], char_w: float) -> float:
+    """Typical ink gap between two words separated by one space."""
+    gaps = [b.left - a.right for line in lines for a, b in zip(line, line[1:])]
+    gaps = [g for g in gaps if 0 < g < 3 * char_w]
+    return statistics.median(gaps) if len(gaps) >= 3 else 1.3 * char_w
+
+
+def _spaces(gap: float, space_w: float, char_w: float) -> int:
+    """Number of spaces for an ink gap between two words.
+
+    A gap near the typical word gap is one space, whatever the font. Much
+    smaller means OCR split one token in two. Much larger is alignment
+    (columns, comments, tables), counted in character cells.
+    """
+    if gap < 0.35 * space_w:
+        return 0
+    if gap < 1.5 * space_w:
+        return 1
+    return max(2, round(gap / char_w - BEARING))
+
+
+def is_monospace(result: OCRResult) -> bool | None:
+    """True for code, terminal and log fonts, False for UI and prose fonts,
+    None when there are too few words to tell.
+
+    Fits word width = a * letters + b. In a monospace font every letter has
+    the same width, so words sit on that line (residual about 0.1 cell in
+    tests); proportional fonts scatter around it (0.4 cell or more).
+    """
+    pts = [(len(w.text), w.width) for w in result.words if len(w.text) >= 3 and w.text.isalpha()]
+    if len(pts) < 4:
+        return None
+    n = len(pts)
+    mx = sum(x for x, _ in pts) / n
+    my = sum(y for _, y in pts) / n
+    sxx = sum((x - mx) ** 2 for x, _ in pts)
+    if sxx == 0:
+        return None
+    a = sum((x - mx) * (y - my) for x, y in pts) / sxx
+    if a <= 0:
+        return None
+    b = my - a * mx
+    residual = statistics.pstdev([y - (a * x + b) for x, y in pts]) / a
+    return residual < MONO_RESIDUAL
+
+
 CODE_CHARS = set("{}[]();=<>_#$|\\/:*+&%")
+MONO_RESIDUAL = 0.25  # character cells
 
 
 def looks_like_code(result: OCRResult) -> bool:
-    """Heuristic: lots of code punctuation, or many indented lines."""
+    """Layout mode for monospaced text (code, terminals, logs). Text mode for
+    proportional fonts, whose side by side columns would otherwise look like
+    indentation. Falls back to punctuation and indentation when unsure."""
     words = result.words
     if not words:
         return False
+    mono = is_monospace(result)
+    if mono is not None:
+        return mono
     chars = "".join(w.text for w in words)
     symbol_ratio = sum(c in CODE_CHARS for c in chars) / max(1, len(chars))
     lines = _group_lines(words)

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "seivings"
 version = "0.1.0"
-description = "Turn screenshots, scans, PDFs and documents into compact text so LLMs spend fewer tokens reading them."
+description = "Transform screenshots, scans, PDFs and documents into compact text or code that keeps the whole picture, so LLMs spend fewer tokens."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "FSL-1.1-ALv2"
@@ -20,8 +20,11 @@ classifiers = [
     "Topic :: Text Processing",
 ]
 dependencies = [
+    "anthropic>=2.14",
+    "onnxruntime>=1.18",
     "pillow>=10.1",
     "pypdfium2>=4.30",
+    "rapidocr>=3.10",
 ]
 
 [project.optional-dependencies]

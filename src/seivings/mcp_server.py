@@ -31,8 +31,10 @@ server = MCPServer(
 
 @server.tool()
 def read_as_text(path: str, mode: str = "auto") -> str:
-    """Convert an image, screenshot, scanned document, PDF or .docx file into
-    plain text or code. Costs far fewer tokens than viewing the file as an image.
+    """Transform an image, screenshot, scanned document, PDF or .docx file into
+    compact text or code that keeps the whole picture: layout, on/off states,
+    chart data as Python, diagrams as Mermaid, tables as Markdown. Costs far
+    fewer tokens than viewing the file as an image.
 
     Args:
         path: Absolute path to the file on this machine.

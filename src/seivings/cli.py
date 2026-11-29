@@ -12,12 +12,21 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, core, ocr
+from . import __version__, core, ocr, transform
 
-EPILOG = """examples:
+EPILOG = """engines:
+  claude  Claude transforms the image into compact text or code that keeps
+          the whole picture (layout, state, chart data). Needs ANTHROPIC_API_KEY;
+          the image is sent to Anthropic. Checked against local OCR.
+  local   OCR on this machine: free and private, but only the words.
+  auto    claude when ANTHROPIC_API_KEY is set, else local (default).
+
+examples:
   seivings screenshot.png                 print the text, savings on stderr
+  seivings --engine local shot.png        never send the image anywhere
+  seivings --model claude-haiku-5-5 a.png cheapest Claude transform
   seivings --mode code snippet.png        keep indentation (code, terminals, tables)
-  seivings report.pdf -o out/             write out/report.txt
+  seivings report.pdf -o out/             write out/report.pdf.txt
   seivings docs/ --json                   every supported file in a folder, as JSON
   seivings --clipboard | pbcopy           convert the image on the clipboard
 """
@@ -50,8 +59,8 @@ def _clipboard_image():
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="seivings",
-        description="Turn screenshots, scans, PDFs and Word documents into compact text "
-                    "so LLMs spend fewer tokens reading them.",
+        description="Transform screenshots, scans, PDFs and Word documents into compact "
+                    "text or code that keeps the whole picture, so LLMs spend fewer tokens.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -69,6 +78,15 @@ def build_parser() -> argparse.ArgumentParser:
                          "(default), standard = older models")
     ap.add_argument("--fence", metavar="LANG", nargs="?", const="",
                     help="wrap output in a Markdown code fence, optionally tagged LANG")
+    ap.add_argument("-e", "--engine", choices=core.ENGINES, default=None,
+                    help="claude, local, or auto (default; also SEIVINGS_ENGINE)")
+    ap.add_argument("--model", default=None,
+                    help=f"Claude model for the claude engine (default {transform.DEFAULT_MODEL}; "
+                         "also SEIVINGS_MODEL)")
+    ap.add_argument("--effort", choices=transform.EFFORTS, default=transform.DEFAULT_EFFORT,
+                    help=f"Claude effort level (default {transform.DEFAULT_EFFORT})")
+    ap.add_argument("--ocr", choices=ocr.ENGINES, default=None,
+                    help="local OCR engine: rapidocr, tesseract, or auto (default)")
     ap.add_argument("--clipboard", action="store_true", help="read the image on the clipboard")
     ap.add_argument("-q", "--quiet", action="store_true", help="no savings summary on stderr")
     ap.add_argument("--version", action="version", version=f"seivings {__version__}")
@@ -120,11 +138,12 @@ def _run(argv: list[str] | None) -> int:
     multi = len(jobs) > 1
     for label, item in jobs:
         try:
+            opts = dict(mode=args.mode, lang=args.lang, tier=args.tier, engine=args.engine,
+                        model=args.model, effort=args.effort, ocr_engine=args.ocr)
             if isinstance(item, Path):
-                res = core.convert(item, mode=args.mode, lang=args.lang, tier=args.tier)
+                res = core.convert(item, **opts)
             else:
-                res = core.convert_image(item, source=label, mode=args.mode,
-                                         lang=args.lang, tier=args.tier)
+                res = core.convert_image(item, source=label, **opts)
         except ocr.OCRUnavailable as exc:
             print(f"seivings: {exc}", file=sys.stderr)
             return 3
@@ -162,9 +181,11 @@ def _run(argv: list[str] | None) -> int:
         orig = sum(r.original_tokens for r in worth)
         text = sum(r.text_tokens for r in worth)
         if orig:
+            spent = sum(r.transform_cost_usd or 0 for r in results)
+            cost = f" | transform cost ${spent:.4f}" if spent else ""
             print(f"total ({len(worth)} of {len(results)} files worth converting) | "
                   f"original ~{orig:,} tok | text ~{text:,} tok | "
-                  f"saved {100 * (orig - text) / orig:.0f}%", file=sys.stderr)
+                  f"saved {100 * (orig - text) / orig:.0f}%{cost}", file=sys.stderr)
     return 1 if failed else 0
 
 

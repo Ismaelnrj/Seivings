@@ -1,8 +1,20 @@
 """Turn images, PDFs and Word documents into compact text, and report how
-many tokens that saves."""
+many tokens that saves.
+
+Two engines:
+* claude: a Claude vision model transforms the image into compact text or
+  code that keeps the whole picture (layout, state, chart data), checked
+  word by word against local OCR.
+* local: OCR on this machine. Free and private, but it only recovers words.
+
+"auto" uses Claude when an API key is configured, else local. If the Claude
+call fails, Seivings falls back to local OCR and says so.
+"""
 
 from __future__ import annotations
 
+import difflib
+import os
 import re
 import zipfile
 from dataclasses import asdict, dataclass, field
@@ -11,7 +23,7 @@ from xml.etree import ElementTree
 
 from PIL import Image
 
-from . import ocr, tokens
+from . import ocr, tokens, transform
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
 PDF_EXTS = {".pdf"}
@@ -19,6 +31,7 @@ DOCX_EXTS = {".docx"}
 SUPPORTED = IMAGE_EXTS | PDF_EXTS | DOCX_EXTS
 
 MODES = ("auto", "text", "code")
+ENGINES = ("auto", "claude", "local")
 
 # A PDF page is treated as scanned when it has no text layer at all, or a
 # picture and less extractable text than this.
@@ -26,7 +39,12 @@ MIN_PAGE_CHARS = 20
 # Render scale for OCR of scanned PDF pages (72 DPI * 4 = 288 DPI).
 PDF_OCR_SCALE = 4
 MIN_CONFIDENCE = 70.0
-MIN_COVERAGE = 0.02
+# Share of the image that is text free graphics (charts, diagrams, photos)
+# above which local OCR alone loses real information. Measured: text only
+# screenshots 0.03 or less, dashboards and charts 0.18 or more.
+MAX_GRAPHICS = 0.08
+# Share of on screen texts in a transform that local OCR must confirm.
+MIN_VERIFIED = 0.85
 
 
 @dataclass
@@ -42,6 +60,10 @@ class Result:
     notes: list[str] = field(default_factory=list)
     pages: int | None = None
     ocr_pages: int = 0
+    engine: str = "local"  # local OCR engine name, or the Claude model used
+    content_kind: str | None = None  # code, chart, ui, ... (Claude engine)
+    transform_cost_usd: float | None = None
+    verified: float | None = None  # share of on screen texts OCR confirmed
 
     @property
     def saved_tokens(self) -> int | None:
@@ -68,6 +90,13 @@ class Result:
         parts.append(f"text ~{self.text_tokens:,} tok")
         if self.saved_pct is not None and self.verdict != "keep_original":
             parts.append(f"saved {self.saved_pct:.0f}%")
+        if self.content_kind:
+            parts.append(f"as {self.content_kind}")
+        if self.engine.startswith("claude"):
+            cost = "" if self.transform_cost_usd is None else f" ${self.transform_cost_usd:.4f}"
+            parts.append(f"engine {self.engine}{cost}")
+        if self.verified is not None:
+            parts.append(f"verified {100 * self.verified:.0f}%")
         if self.confidence is not None:
             parts.append(f"OCR confidence {self.confidence:.0f}%")
         parts.append(f"verdict: {self.verdict}")
@@ -89,7 +118,7 @@ def _normalize(text: str, mode: str) -> str:
 
 
 def _verdict(text: str, text_tok: int, original_tok: int | None,
-             conf: float | None, coverage: float | None, notes: list[str]) -> str:
+             conf: float | None, graphics: float | None, notes: list[str]) -> str:
     if not text.strip():
         notes.append("no text found; the content is probably visual (photo, chart, diagram)")
         return "keep_original"
@@ -100,37 +129,191 @@ def _verdict(text: str, text_tok: int, original_tok: int | None,
     if conf is not None and conf < MIN_CONFIDENCE:
         notes.append("low OCR confidence; check the text against the original")
         verdict = "review"
-    if coverage is not None and coverage < MIN_COVERAGE:
-        notes.append("text covers little of the image; it may hold visual information text cannot carry")
+    if graphics is not None and graphics >= MAX_GRAPHICS:
+        notes.append(f"charts, diagrams or pictures cover about {100 * graphics:.0f}% of the image; "
+                     "local OCR cannot carry them (the Claude engine can)")
         verdict = "review"
     return verdict
 
 
-def _ocr_image(img: Image.Image, mode: str, lang: str) -> tuple[str, str, ocr.OCRResult]:
-    # Page segmentation: 3 (automatic) suits prose, UI and multi column
-    # layouts; 6 (one uniform block) reads code listings more accurately.
-    result = ocr.run(img, lang=lang, psm=6 if mode == "code" else 3)
+def _graphics_fraction(img: Image.Image, words: list, width: int = 640, cell: int = 16) -> float:
+    """Share of the image made of text free graphics.
+
+    Splits a small copy of the image into cells and counts cells that hold
+    many edges but no recognized text. Solid panels (sidebars, chat bubbles,
+    buttons) have edges only along their borders, so they barely count;
+    chart bars, diagram lines and photo detail count a lot.
+    """
+    from PIL import ImageDraw, ImageFilter, ImageOps
+
+    scale = min(1.0, width / img.width)
+    size = (max(1, round(img.width * scale)), max(1, round(img.height * scale)))
+    small = ImageOps.grayscale(img.convert("RGB")).resize(size)
+    edges = small.filter(ImageFilter.FIND_EDGES).point(lambda v: 255 if v > 40 else 0)
+    # The edge filter fires along the image border itself; blank it.
+    ImageDraw.Draw(edges).rectangle((0, 0, size[0] - 1, size[1] - 1), outline=0, width=2)
+    mask = Image.new("L", size, 0)
+    draw = ImageDraw.Draw(mask)
+    for w in words:
+        draw.rectangle((w.left * scale - 4, w.top * scale - 4,
+                        w.right * scale + 4, (w.top + w.height) * scale + 4), fill=255)
+    e, m = edges.load(), mask.load()
+    total = graphic = 0
+    for cy in range(0, size[1], cell):
+        for cx in range(0, size[0], cell):
+            total += 1
+            texty, hits, n = False, 0, 0
+            for y in range(cy, min(size[1], cy + cell)):
+                for x in range(cx, min(size[0], cx + cell)):
+                    n += 1
+                    if m[x, y]:
+                        texty = True
+                        break
+                    if e[x, y]:
+                        hits += 1
+                if texty:
+                    break
+            if not texty and n and hits / n > 0.06:
+                graphic += 1
+    return graphic / max(1, total)
+
+
+_WORD = re.compile(r"[A-Za-z0-9]+")
+
+
+def _claims(t: transform.Transform) -> list[str]:
+    """On screen texts a transform asserts, for checking against OCR."""
+    if t.kind in ("code", "terminal", "document", "table", "other"):
+        lines = []
+        for ln in t.content.split("\n"):
+            ln = re.sub(r"[|`*#>]+", " ", ln).strip(" -")
+            if _WORD.search(ln):
+                lines.append(ln)
+        return lines
+    quoted = re.findall(r'"([^"\n]{2,})"', t.content)
+    if t.kind == "chart":
+        quoted += re.findall(r"'([^'\n]{2,})'", t.content)
+    return [q for q in quoted if _WORD.search(q)]
+
+
+def verify(t: transform.Transform, ocr_words: list[str]) -> tuple[float | None, list[str]]:
+    """Share of the transform's on screen texts that local OCR also found,
+    and the ones it did not. A text counts as found when at least 75% of its
+    words match OCR words, allowing small spelling differences (OCR reads
+    "CI" as "Cl" now and then)."""
+    vocab = sorted({tok.lower() for w in ocr_words for tok in _WORD.findall(w)})
+    vocab_set = set(vocab)
+    claims = _claims(t)
+    checked, missing = 0, []
+    for claim in claims:
+        toks = [tok.lower() for tok in _WORD.findall(claim) if len(tok) > 1 or tok.isdigit()]
+        if not toks:
+            continue
+        checked += 1
+        hits = sum(tok in vocab_set or bool(difflib.get_close_matches(tok, vocab, n=1, cutoff=0.8))
+                   for tok in toks)
+        if hits / len(toks) < 0.75:
+            missing.append(claim)
+    if not checked:
+        return None, []
+    return (checked - len(missing)) / checked, missing
+
+
+def resolve_engine(engine: str | None = None) -> str:
+    engine = engine or os.environ.get("SEIVINGS_ENGINE", "auto")
+    if engine not in ENGINES:
+        raise ValueError(f"engine must be one of {ENGINES}")
+    if engine == "auto":
+        return "claude" if transform.has_credentials() else "local"
+    return engine
+
+
+def _ocr_image(img: Image.Image, mode: str, lang: str,
+               ocr_engine: str | None = None) -> tuple[str, str, ocr.OCRResult]:
+    # Tesseract page segmentation: 3 (automatic) suits prose, UI and multi
+    # column layouts; 6 (one uniform block) reads code listings more
+    # accurately. RapidOCR ignores it.
+    engine = ocr.pick_engine(ocr_engine, lang)
+    result = ocr.run(img, lang=lang, psm=6 if mode == "code" else 3, engine=engine)
     if mode == "auto":
         mode = "code" if ocr.looks_like_code(result) else "text"
-        if mode == "code":
-            result = ocr.run(img, lang=lang, psm=6)
+        if mode == "code" and engine == "tesseract":
+            result = ocr.run(img, lang=lang, psm=6, engine=engine)
     text = ocr.to_code(result) if mode == "code" else ocr.to_text(result)
     return _normalize(text, mode), mode, result
 
 
 def convert_image(img: Image.Image, source: str = "<image>", mode: str = "auto",
-                  lang: str = "eng", tier: str = "high") -> Result:
-    text, used_mode, res = _ocr_image(img, mode, lang)
-    text_tok = tokens.text_tokens(text)
+                  lang: str = "eng", tier: str = "high", engine: str | None = None,
+                  model: str | None = None, effort: str | None = transform.DEFAULT_EFFORT,
+                  ocr_engine: str | None = None, client=None) -> Result:
+    """Convert one image. See the module docstring for the engines."""
     orig_tok = tokens.image_tokens(img.width, img.height, tier)
     notes: list[str] = []
-    verdict = _verdict(text, text_tok, orig_tok, res.confidence, res.coverage, notes)
+    if resolve_engine(engine) == "claude":
+        model = model or os.environ.get("SEIVINGS_MODEL", transform.DEFAULT_MODEL)
+        hint = "It shows source code." if mode == "code" else None
+        try:
+            t = transform.transform_image(img, model=model, effort=effort, hint=hint, client=client)
+        except transform.TransformError as exc:
+            notes.append(f"Claude transform failed ({exc}); used local OCR instead")
+        else:
+            return _from_transform(t, img, source, orig_tok, lang, ocr_engine, notes)
+    return _from_local(img, source, mode, lang, orig_tok, ocr_engine, notes)
+
+
+def _from_transform(t: transform.Transform, img: Image.Image, source: str, orig_tok: int,
+                    lang: str, ocr_engine: str | None, notes: list[str]) -> Result:
+    as_code = t.kind in ("code", "terminal", "chart", "diagram", "ui", "table")
+    text = _normalize(t.content, "code" if as_code else "text")
+    text_tok = tokens.text_tokens(text)
+    verified, missing = None, []
+    if ocr.available():
+        res = ocr.run(img, lang=lang, engine=ocr_engine)
+        verified, missing = verify(t, [w.text for w in res.words])
+    else:
+        notes.append("not verified: no local OCR engine is installed")
+
+    if not text.strip():
+        notes.append("the transform is empty")
+        verdict = "keep_original"
+    elif text_tok >= orig_tok:
+        notes.append("the text is not cheaper than the original")
+        verdict = "keep_original"
+    elif verified is not None and verified < MIN_VERIFIED:
+        shown = ", ".join(repr(m) for m in missing[:3])
+        notes.append(f"{len(missing)} on screen text(s) not confirmed by local OCR, e.g. {shown}")
+        verdict = "review"
+    elif t.kind == "photo":
+        notes.append("a photo described in words; visual detail is lost")
+        verdict = "review"
+    else:
+        verdict = "use_text"
+    if t.lost:
+        notes.append(f"not carried: {t.lost}")
+    cost = t.cost_usd
+    return Result(source=source, kind="image", mode="code" if as_code else "text", text=text,
+                  text_tokens=text_tok, original_tokens=orig_tok, confidence=None,
+                  verdict=verdict, notes=notes, engine=t.model, content_kind=t.kind,
+                  transform_cost_usd=None if cost is None else round(cost, 6),
+                  verified=None if verified is None else round(verified, 3))
+
+
+def _from_local(img: Image.Image, source: str, mode: str, lang: str, orig_tok: int,
+                ocr_engine: str | None, notes: list[str]) -> Result:
+    text, used_mode, res = _ocr_image(img, mode, lang, ocr_engine)
+    text_tok = tokens.text_tokens(text)
+    graphics = _graphics_fraction(img, res.words)
+    verdict = _verdict(text, text_tok, orig_tok, res.confidence, graphics, notes)
     return Result(source=source, kind="image", mode=used_mode, text=text,
                   text_tokens=text_tok, original_tokens=orig_tok,
-                  confidence=round(res.confidence, 1), verdict=verdict, notes=notes)
+                  confidence=round(res.confidence, 1), verdict=verdict, notes=notes,
+                  engine=ocr.pick_engine(ocr_engine, lang))
 
 
-def convert_pdf(path: Path, mode: str = "auto", lang: str = "eng") -> Result:
+def convert_pdf(path: Path, mode: str = "auto", lang: str = "eng", engine: str | None = None,
+                model: str | None = None, effort: str | None = transform.DEFAULT_EFFORT,
+                ocr_engine: str | None = None, client=None) -> Result:
     import pypdfium2 as pdfium
     import pypdfium2.raw as pdfium_c
 
@@ -142,6 +325,8 @@ def convert_pdf(path: Path, mode: str = "auto", lang: str = "eng") -> Result:
     ocr_pages = 0
     image_pages: list[int] = []
     modes_used: set[str] = set()
+    cost = 0.0
+    engines_used: set[str] = set()
     try:
         n = len(pdf)
         for i in range(n):
@@ -160,14 +345,21 @@ def convert_pdf(path: Path, mode: str = "auto", lang: str = "eng") -> Result:
                 page_text = _normalize(raw, "text" if mode == "text" else "code")
                 if has_images:
                     image_pages.append(i + 1)
-            elif ocr.available():
+            elif ocr.available() or resolve_engine(engine) == "claude":
                 img = page.render(scale=PDF_OCR_SCALE).to_pil()
-                page_text, page_mode, res = _ocr_image(img, mode, lang)
-                confs.append((res.confidence, max(1, len(page_text))))
+                sub = convert_image(img, source=f"page {i + 1}", mode=mode, lang=lang,
+                                    engine=engine, model=model, effort=effort,
+                                    ocr_engine=ocr_engine, client=client)
+                page_text, page_mode = sub.text, sub.mode
+                engines_used.add(sub.engine)
+                cost += sub.transform_cost_usd or 0.0
+                if sub.confidence is not None:
+                    confs.append((sub.confidence, max(1, len(page_text))))
+                notes.extend(f"page {i + 1}: {note}" for note in sub.notes)
                 ocr_pages += 1
             else:
                 page_text = _normalize(raw, page_mode)
-                notes.append(f"page {i + 1} looks scanned but Tesseract is not installed")
+                notes.append(f"page {i + 1} looks scanned but no OCR engine is installed")
             page.close()
             modes_used.add(page_mode)
             # What Claude bills for this page as a PDF: its image plus its text layer.
@@ -187,9 +379,12 @@ def convert_pdf(path: Path, mode: str = "auto", lang: str = "eng") -> Result:
         notes.append(f"pages with pictures the text does not describe: {_ranges(image_pages)}")
     verdict = _verdict(text, text_tok, orig_tok, conf, None, notes)
     used = "code" if modes_used == {"code"} else "text"
+    claude = sorted(e for e in engines_used if e.startswith("claude"))
     return Result(source=str(path), kind="pdf", mode=used, text=text,
                   text_tokens=text_tok, original_tokens=orig_tok, confidence=conf,
-                  verdict=verdict, notes=notes, pages=n, ocr_pages=ocr_pages)
+                  verdict=verdict, notes=notes, pages=n, ocr_pages=ocr_pages,
+                  engine=claude[0] if claude else "pdf text layer" if not ocr_pages else "local",
+                  transform_cost_usd=round(cost, 6) if claude else None)
 
 
 def _ranges(nums: list[int]) -> str:
@@ -243,13 +438,21 @@ def convert_docx(path: Path) -> Result:
     verdict = _verdict(text, tokens.text_tokens(text), None, None, None, notes)
     return Result(source=str(path), kind="docx", mode="text", text=text,
                   text_tokens=tokens.text_tokens(text), original_tokens=None,
-                  confidence=None, verdict=verdict, notes=notes)
+                  confidence=None, verdict=verdict, notes=notes, engine="docx text")
 
 
-def convert(path: str | Path, mode: str = "auto", lang: str = "eng", tier: str = "high") -> Result:
-    """Convert one file. `mode` is auto, text or code. `tier` is the Claude
-    image resolution tier used for the savings estimate: high (Claude 4.7 and
-    later) or standard (older models)."""
+def convert(path: str | Path, mode: str = "auto", lang: str = "eng", tier: str = "high",
+            engine: str | None = None, model: str | None = None,
+            effort: str | None = transform.DEFAULT_EFFORT, ocr_engine: str | None = None,
+            client=None) -> Result:
+    """Convert one file.
+
+    mode: auto, text or code (layout hint).
+    tier: Claude image tier for the savings estimate, high (Claude 4.7 and
+        later) or standard (older models).
+    engine: auto, claude or local. model and effort apply to claude.
+    ocr_engine: auto, rapidocr or tesseract.
+    """
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}")
     if tier not in tokens.TIERS:
@@ -261,9 +464,12 @@ def convert(path: str | Path, mode: str = "auto", lang: str = "eng", tier: str =
             img.load()
             if getattr(img, "n_frames", 1) > 1:
                 img.seek(0)
-            return convert_image(img.copy(), source=str(p), mode=mode, lang=lang, tier=tier)
+            return convert_image(img.copy(), source=str(p), mode=mode, lang=lang, tier=tier,
+                                 engine=engine, model=model, effort=effort,
+                                 ocr_engine=ocr_engine, client=client)
     if ext in PDF_EXTS:
-        return convert_pdf(p, mode=mode, lang=lang)
+        return convert_pdf(p, mode=mode, lang=lang, engine=engine, model=model, effort=effort,
+                           ocr_engine=ocr_engine, client=client)
     if ext in DOCX_EXTS:
         return convert_docx(p)
     raise ValueError(f"unsupported file type: {p.name} (supported: {', '.join(sorted(SUPPORTED))})")

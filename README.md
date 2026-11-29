@@ -1,57 +1,63 @@
 # Seivings
 
-**Turn screenshots, scans, PDFs and Word documents into compact text, so AI models spend fewer tokens reading them.**
+**Transform screenshots, scans, PDFs and documents into compact text or code that keeps the whole picture, so AI models spend fewer tokens reading them.**
 
-Seivings runs on your machine. The conversion itself costs zero tokens, and every file comes with an honest verdict: use the text, review it, or keep the original.
+Plain OCR only gives you the words. Seivings also keeps what the words alone miss: which toggle is on, who wrote each chat message, the numbers behind a chart, the arrows in a diagram. Every image becomes the most compact format that fits it:
 
-```console
-$ seivings snippet.png
-import json
-from pathlib import Path
+| The image shows | Seivings writes |
+|---|---|
+| Code | The code itself, with exact indentation |
+| A chart | Python: the data, plus a short matplotlib snippet that redraws it |
+| A diagram or flowchart | Mermaid |
+| A table | Markdown table |
+| An app or web UI | An indented outline with on screen text in quotes and state in brackets |
+| A document page | Markdown with headings, lists and tables |
+| A terminal or log | The text exactly as shown |
 
+For example, a settings screenshot becomes:
 
-def load_config(path: str) -> dict:
-    """Read a JSON config, falling back to defaults."""
-    defaults = {"retries": 3, "timeout": 10.0, "verbose": False}
-    ...
-snippet.png | original ~814 tok | text ~117 tok | saved 86% | OCR confidence 84% | verdict: use_text
+```text
+card "Notification settings"
+  "Choose how and when we contact you."
+  toggle "Email alerts" [on]: "Get an email when a build fails."
+  toggle "Weekly digest" [off]: "A summary of activity every Monday at 9:00."
+  toggle "Mentions" [on]: "Notify me when someone mentions @me in a comment."
+  toggle "Marketing" [off]: "Product news and offers. You can unsubscribe at any time."
+  button "Save changes" (dark)
 ```
 
-## Measured savings
+That is about 120 tokens instead of 1,196 for the image, and the reader still knows which settings are on. OCR text alone cannot tell you that. (This example shows the format; the whole picture benchmark below measures real transforms.)
 
-From [`benchmarks/bench.py`](benchmarks/bench.py), using Claude's image pricing for Claude 4.7 and later models:
+## Two engines
 
-| Input | As image/PDF | As text | Saved | Text accuracy | Verdict |
-|---|---:|---:|---:|---:|---|
-| Code, retina editor window (1600x1000, dark) | 2,088 | 180 | 91% | 99.8% | `use_text` |
-| Docs page, full HD screenshot (1920x1080) | 2,691 | 168 | 94% | 99.9% | `use_text` |
-| Phone screenshot (1170x2532) | 3,822 | 168 | 96% | 99.7% | `use_text` |
-| Tight 1x crop of a paragraph | 133 | 168 | n/a | 99.9% | `keep_original` |
-| Bar chart, no text | 2,088 | 0 | n/a | n/a | `keep_original` |
-| 10 page text PDF (Letter) | 23,320 | 8,386 | 64% | 100.0% (text layer) | `use_text` |
-| 1 page scanned PDF | 1,496 | 168 | 89% | 99.9% | `use_text` |
+| | `claude` (default when a key is set) | `local` |
+|---|---|---|
+| What it keeps | The whole picture: text, layout, state, chart data, diagrams | The words, in reading order, with code indentation |
+| How | A Claude vision model transforms the image once, then local OCR fact checks every on screen text | OCR on your machine (RapidOCR, or Tesseract) |
+| Cost | Your Anthropic API usage, see below | Free |
+| Privacy | The image is sent to Anthropic | Nothing leaves your machine |
 
-Two rows say `keep_original` on purpose. A small, tightly cropped screenshot is already cheap, so its text can cost more than the image. A chart carries its meaning in shapes, not words. Seivings tells you instead of pretending.
+`auto` (the default) uses `claude` when `ANTHROPIC_API_KEY` is set and `local` otherwise. If a Claude call fails (network, refusal, bad key), Seivings falls back to local OCR and says so.
 
-The samples are synthetic renders, which are cleaner than real screenshots. Read the accuracy column as a best case and run the benchmark on your own files before relying on it.
+### What a transform costs
 
-## Why it works
+For one full HD screenshot (2,691 image tokens), when the model doing the real work is Claude Opus 5.5:
 
-Models read an image as a grid of 28 by 28 pixel patches, and every patch is a token. A full HD screenshot costs about 2,700 tokens on current Claude models even when it only holds a paragraph. The same paragraph as text costs under 200. PDFs cost more than people expect, because every page is sent as an image *and* as text, so dropping the page images alone saves up to 1,568 tokens per page.
+| Transform model | Transform cost | Opus reads the text | Total | vs Opus reading the image ($0.0108) |
+|---|---:|---:|---:|---|
+| `claude-haiku-5-5` | $0.0005 | $0.0016 | $0.0021 | 81% cheaper |
+| `claude-sonnet-5-5` (default) | $0.0094 | $0.0016 | $0.0110 | About the same, but about 85% less context used |
+| `claude-opus-5-5` | $0.0188 | $0.0016 | $0.0204 | 89% more expensive for one use |
 
-## Features
+Every transform saves context space, which matters most in long agent sessions where an image is carried through every turn. Saving money on a single read needs a cheaper transform model than the reader, so pass `--model claude-haiku-5-5` when cost matters more than accuracy on complex images. Seivings prints the exact cost of each transform from the API's usage report.
 
-- **Images** (PNG, JPG, WebP, BMP, GIF, TIFF): local OCR with Tesseract, dark mode screenshots handled automatically.
-- **Code, terminals, tables**: rebuilds indentation and spacing from word positions, so pasted code still runs.
-- **PDFs**: reads the text layer directly and only OCRs pages that are scanned.
-- **Word documents** (.docx): paragraphs and tables.
-- **A verdict for every file**: `use_text`, `review` or `keep_original`.
-- **Savings estimate** from Anthropic's published image token formula.
-- **Three ways in**: command line, Python API, and an MCP server for AI agents.
+### The fact check
+
+A transform can invent details, and the model reading it never sees the image to notice. So after every transform Seivings runs local OCR and checks each on screen text in the output against what OCR found. If more than 15% cannot be confirmed, the verdict becomes `review` and the unconfirmed texts are listed.
 
 ## Install
 
-Seivings needs Python 3.10 or newer, plus Tesseract for images and scanned pages. Text PDFs and .docx files work without Tesseract.
+Python 3.10 or newer. No system packages are needed.
 
 ```bash
 pip install "git+https://github.com/Ismaelnrj/Seivings.git"
@@ -60,68 +66,61 @@ pip install "git+https://github.com/Ismaelnrj/Seivings.git"
 pip install "seivings[mcp] @ git+https://github.com/Ismaelnrj/Seivings.git"
 ```
 
-Install Tesseract:
+For the `claude` engine, set your key: `export ANTHROPIC_API_KEY=...`.
 
-| System | Command |
-|---|---|
-| macOS | `brew install tesseract` |
-| Ubuntu, Debian | `sudo apt install tesseract-ocr` |
-| Windows | Run the installer from [UB Mannheim](https://github.com/UB-Mannheim/tesseract/wiki). Seivings finds the default install folder on its own. |
-
-For other languages install the language pack (for example `sudo apt install tesseract-ocr-spa`) and pass `--lang spa`, or `--lang eng+spa` for mixed text. If Tesseract lives somewhere unusual, set `SEIVINGS_TESSERACT` to its path.
+Local OCR uses RapidOCR, whose English models are bundled (about 380 MB installed, mostly numpy, OpenCV and the ONNX runtime). For other languages, install [Tesseract](https://github.com/tesseract-ocr/tesseract) with your language pack and pass `--lang spa` (or `--lang eng+spa`); Seivings then uses Tesseract automatically.
 
 ## Usage
 
 ```bash
-seivings screenshot.png              # text to stdout, savings summary to stderr
-seivings --mode code snippet.png     # force layout mode for code, terminals, tables
-seivings report.pdf -o out/          # writes out/report.pdf.txt
-seivings docs/ --json                # every supported file in a folder, as JSON
-seivings --clipboard | pbcopy        # convert the image on your clipboard (macOS)
-seivings shot.png --fence python     # wrap the result in a Markdown code block
+seivings screenshot.png                     # transformed text to stdout, summary to stderr
+seivings --engine local shot.png            # never send the image anywhere
+seivings --model claude-haiku-5-5 shot.png  # cheapest Claude transform
+seivings report.pdf -o out/                 # writes out/report.pdf.txt
+seivings docs/ --json                       # every supported file in a folder, as JSON
+seivings --clipboard | pbcopy               # the image on your clipboard (macOS)
 ```
 
-The text goes to stdout and the summary goes to stderr, so you can pipe the text anywhere without the report getting mixed in. Add `-q` to hide the summary.
+The text goes to stdout and the summary goes to stderr, so you can pipe the text anywhere. A summary looks like this (example numbers):
 
-**Modes.** `text` keeps reading order and is the cheapest. `code` keeps indentation, alignment and blank lines. `auto` (the default) picks one per file by looking at punctuation and indentation.
+```text
+settings.png | original ~1,196 tok | text ~117 tok | saved 90% | as ui | engine claude-sonnet-5-5 $0.0056 | verified 100% | verdict: use_text
+```
 
-**Tiers.** Savings are estimated for Claude 4.7 and later models by default. Pass `--tier standard` for older models, which downscale images more and therefore charge less for large ones.
+Options: `--engine auto|claude|local`, `--model`, `--effort low|medium|high` (default `low`), `--mode auto|text|code` (layout hint), `--ocr auto|rapidocr|tesseract`, `--tier high|standard` (image pricing tier for the estimate), `--fence LANG`, `-q`. The engine and model can also come from `SEIVINGS_ENGINE` and `SEIVINGS_MODEL`.
 
 ### Verdicts
 
 | Verdict | Meaning | What to do |
 |---|---|---|
-| `use_text` | The text is cheaper and OCR is confident. | Send the text. |
-| `review` | Low OCR confidence, or most of the image is not text. | Skim the text against the original before trusting it. |
-| `keep_original` | No text found, or the text costs as much as the image. | Send the original. |
+| `use_text` | The text is cheaper, and it was confirmed (or OCR was confident). | Send the text. |
+| `review` | Unconfirmed on screen text, a photo described in words, low OCR confidence, or (local engine) charts the text cannot carry. | Check the notes before trusting it. |
+| `keep_original` | Nothing readable, or the text costs as much as the image. | Send the original. |
 
 ### Python
 
 ```python
 from seivings import convert
 
-result = convert("screenshot.png")          # also .pdf and .docx
-print(result.text)
-print(result.verdict, result.saved_pct)     # "use_text", 91.4
-print(result.to_dict())                     # everything, JSON ready
+result = convert("dashboard.png")         # also .pdf and .docx
+print(result.text)                        # e.g. Python that redraws the chart
+print(result.content_kind, result.verdict, result.saved_pct, result.transform_cost_usd)
 ```
 
 ## Use with AI agents
 
 ### Claude Code and other coding agents
 
-No extra setup is needed after installing. Add this to your project's `CLAUDE.md` (or your agent's instructions file):
+Add this to your project's `CLAUDE.md` (or your agent's instructions file):
 
 ```markdown
 ## Reading images and PDFs
 Before opening a screenshot, scanned page or PDF, run `seivings <file>`.
 Use its text when the verdict is use_text. Open the original only when the
-verdict is review or keep_original, or when you need colors or visual layout.
+verdict is review or keep_original, or when you need exact colors or pixels.
 ```
 
 ### MCP server
-
-Install with the `mcp` extra, then register the server.
 
 Claude Code:
 
@@ -129,41 +128,63 @@ Claude Code:
 claude mcp add seivings -- seivings-mcp
 ```
 
-Claude Desktop and other MCP clients (`claude_desktop_config.json` or equivalent):
+Claude Desktop and other MCP clients:
 
 ```json
 {
   "mcpServers": {
-    "seivings": { "command": "seivings-mcp" }
+    "seivings": { "command": "seivings-mcp", "env": { "ANTHROPIC_API_KEY": "your key" } }
   }
 }
 ```
 
 The server exposes one tool, `read_as_text(path, mode)`. It only opens supported image, PDF and .docx files, so it cannot be used to read arbitrary files such as keys or configs.
 
+## Benchmarks
+
+### Local OCR on real browser screenshots
+
+Screenshots of a chat app, a dashboard and a settings page, rendered by Chromium ([`tests/fixtures`](tests/fixtures)), scored against the exact page text:
+
+| Engine | Words missed or wrong | Code lines wrong (114 lines) |
+|---|---:|---:|
+| Tesseract | 9.1% | 20 |
+| RapidOCR (default) | 1.5% | 7 |
+
+### Token savings with the local engine
+
+From [`benchmarks/bench.py`](benchmarks/bench.py), on synthetic renders (cleaner than real screenshots, so read accuracy as a best case):
+
+| Input | As image/PDF | As text | Saved | Text accuracy | Verdict |
+|---|---:|---:|---:|---:|---|
+| Code, retina editor window (1600x1000, dark) | 2,088 | 180 | 91% | 100.0% | `use_text` |
+| Docs page, full HD screenshot (1920x1080) | 2,691 | 168 | 94% | 100.0% | `use_text` |
+| Phone screenshot (1170x2532) | 3,822 | 167 | 96% | 100.0% | `use_text` |
+| Tight 1x crop of a paragraph | 133 | 168 | n/a | 100.0% | `keep_original` |
+| Bar chart, no text | 2,088 | 0 | n/a | n/a | `keep_original` |
+| 10 page text PDF (Letter) | 23,320 | 8,386 | 64% | 100.0% (text layer) | `use_text` |
+| 1 page scanned PDF | 1,496 | 167 | 89% | 99.9% | `use_text` |
+
+### Whole picture: does the reader still get it right?
+
+[`benchmarks/whole_picture.py`](benchmarks/whole_picture.py) asks a reader model 8 questions about the three real screenshots, three ways: with the image, with the Seivings transform, and with local OCR text only. Several questions can only be answered from visuals (which toggles are on, how many bars, bar or line chart). It reports accuracy and the reader's exact input tokens.
+
+**Not run yet.** It needs an API key and costs about $0.10: `python benchmarks/whole_picture.py --run`. This is the number that decides whether transforms are good enough, and it belongs in this table once measured.
+
 ## How the numbers are estimated
 
 - **Images**: `ceil(width / 28) * ceil(height / 28)` tokens, after the same downscaling Claude applies (2,576 px and 4,784 tokens at most on Claude 4.7 and later; 1,568 px and 1,568 tokens on older models). Source: [Anthropic vision docs](https://platform.claude.com/docs/en/build-with-claude/vision).
-- **PDFs**: each page costs its page image (fitted to 1,568 tokens at most on every model) plus its extracted text. Source: [Anthropic PDF docs](https://platform.claude.com/docs/en/build-with-claude/pdf-support).
-- **Text**: characters divided by 3.5. There is no offline tokenizer for current Claude models, so this rate is chosen to overestimate text tokens. Real savings are usually a little higher than reported.
-
-Other providers price images with different formulas, so treat the numbers as Claude specific.
+- **PDFs**: each page costs its page image (1,568 tokens at most) plus its extracted text. Source: [Anthropic PDF docs](https://platform.claude.com/docs/en/build-with-claude/pdf-support).
+- **Text**: characters divided by 3.5, chosen to overestimate, so real savings are usually a little higher.
+- **Transform cost**: exact input and output tokens from the API, times list prices (November 2026).
 
 ## Limitations
 
-- OCR makes mistakes, most often `l`, `1` and `I`; `0` and `O`; and runs of underscores. Read code before you run it.
-- Text cannot carry charts, diagrams, photos, colors or UI layout. That is what the `review` and `keep_original` verdicts are for.
-- Handwriting recognition is poor.
-- Token counts are estimates, not billing records.
+- Transforms can still miss or misread details; the fact check catches invented text, not wrong colors or miscounted bars. Read the notes on `review` verdicts.
+- Chart values that are not printed on the chart are estimates, marked `# estimated`.
+- The local engine only recovers words: it cannot see which toggle is on or what a chart shows.
+- Scanned PDF pages are transformed; PDF pages with a text layer use that text, so their pictures are not described yet.
 - Images embedded inside .docx files are not converted yet.
-
-## Benchmark
-
-```bash
-python benchmarks/bench.py
-```
-
-Prints the table above from freshly generated samples.
 
 ## License
 
@@ -182,7 +203,8 @@ Bug reports with a sample image (where you can share one) help the most. See [CO
 
 ## Roadmap
 
-- Exact token counts through Anthropic's token counting API, as an option.
-- Images inside .docx and .pptx files.
-- Watch a screenshots folder and convert new files automatically.
-- Standalone binaries that do not need Python.
+- Run and publish the whole picture benchmark.
+- Automatic use inside Claude Code through a plugin hook.
+- A shrunk image option for pictures where words cannot carry the meaning.
+- Transform the pictures inside text layer PDF pages and .docx files.
+- Batch processing of whole folders through the Message Batches API, at half the price.

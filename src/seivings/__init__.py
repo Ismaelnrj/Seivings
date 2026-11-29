@@ -1,5 +1,5 @@
-"""Seivings: turn screenshots, scans, PDFs and documents into compact text
-so LLMs spend fewer tokens reading them."""
+"""Seivings: transform screenshots, scans, PDFs and documents into compact
+text or code that keeps the whole picture, so LLMs spend fewer tokens."""
 
 from .core import SUPPORTED, Result, convert, convert_image
 

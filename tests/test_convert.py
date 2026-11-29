@@ -190,7 +190,11 @@ def test_real_chat_screenshot_uses_text_mode():
 def test_real_screenshots_word_recall(name):
     # Floors for the current engine on real browser screenshots. Raise them
     # when accuracy improves; a drop below them is a regression.
-    floor = {"chat": 0.7, "dashboard": 0.9, "settings": 0.6}[name]
+    floors = {
+        "rapidocr": {"chat": 0.9, "dashboard": 0.95, "settings": 0.95},
+        "tesseract": {"chat": 0.7, "dashboard": 0.9, "settings": 0.6},
+    }
+    floor = floors[ocr.pick_engine()][name]
     res = convert(FIXTURES / f"{name}.png")
     truth = (FIXTURES / f"{name}.txt").read_text()
     assert _word_recall(truth, res.text) >= floor
@@ -210,3 +214,22 @@ def test_faint_gray_captions_are_kept():
     res = convert_image(_ui_image(rows, size=13, fg=(161, 161, 170)))
     found = sum(phrase in res.text for phrase in ("Deploy fails", "auth module", "index question"))
     assert found >= 2
+
+
+@pytest.mark.skipif(not ocr.tesseract_available() or MONO is None, reason="tesseract not installed")
+@pytest.mark.parametrize("dark", [False, True])
+def test_tesseract_engine_still_works(dark):
+    res = convert_image(render(CODE, MONO, 28, dark=dark), ocr_engine="tesseract")
+    assert res.engine == "tesseract" and res.mode == "code"
+    assert similarity(res.text, CODE) > 0.95
+
+
+@pytest.mark.skipif(not ocr.rapidocr_available(), reason="rapidocr not installed")
+def test_charts_are_flagged_by_the_local_engine():
+    # Regression: with larger RapidOCR boxes, a dashboard whose chart text
+    # cannot carry was reported as use_text.
+    res = convert(FIXTURES / "dashboard.png", engine="local")
+    assert res.verdict == "review"
+    assert any("charts, diagrams or pictures" in n for n in res.notes)
+    chat = convert(FIXTURES / "chat.png", engine="local")
+    assert chat.verdict == "use_text"

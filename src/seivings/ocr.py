@@ -1,8 +1,12 @@
-"""Local OCR through the Tesseract command line tool.
+"""Local OCR, with two engines behind one interface.
 
-We call the `tesseract` binary directly and parse its TSV output, so there is
-no Python wrapper dependency. Word boxes from the TSV let us rebuild layout:
-indentation and alignment for code, terminals and tables.
+* RapidOCR (default when installed): PaddleOCR models running on ONNX. Pure
+  pip install, models bundled, and far more accurate on UI screenshots.
+* Tesseract (fallback, and for languages other than English): the system
+  binary, called directly; we parse its TSV output.
+
+Both return word boxes, which let us rebuild layout: reading order for
+multi column screens, indentation and alignment for code and tables.
 """
 
 from __future__ import annotations
@@ -32,6 +36,31 @@ MAX_UPSCALE = 3
 
 class OCRUnavailable(RuntimeError):
     pass
+
+
+ENGINES = ("auto", "rapidocr", "tesseract")
+
+
+def rapidocr_available() -> bool:
+    try:
+        import rapidocr  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def pick_engine(engine: str | None = None, lang: str = "eng") -> str:
+    """Resolve "auto": RapidOCR for English when installed, else Tesseract.
+    Its bundled models cover English (and Chinese); other languages use
+    Tesseract language packs."""
+    engine = engine or os.environ.get("SEIVINGS_OCR", "auto")
+    if engine not in ENGINES:
+        raise ValueError(f"OCR engine must be one of {ENGINES}")
+    if engine != "auto":
+        return engine
+    if lang == "eng" and rapidocr_available():
+        return "rapidocr"
+    return "tesseract"
 
 
 @dataclass
@@ -103,12 +132,17 @@ def tesseract_path() -> str:
     raise OCRUnavailable(INSTALL_HELP)
 
 
-def available() -> bool:
+def tesseract_available() -> bool:
     try:
         tesseract_path()
         return True
     except OCRUnavailable:
         return False
+
+
+def available() -> bool:
+    """True when at least one local OCR engine can run."""
+    return rapidocr_available() or tesseract_available()
 
 
 def preprocess(img: Image.Image) -> Image.Image:
@@ -153,8 +187,111 @@ def preprocess(img: Image.Image) -> Image.Image:
     return gray
 
 
-def run(img: Image.Image, lang: str = "eng", psm: int = 3) -> OCRResult:
-    """OCR a PIL image and return word boxes in original image coordinates."""
+def run(img: Image.Image, lang: str = "eng", psm: int = 3, engine: str | None = None) -> OCRResult:
+    """OCR a PIL image and return word boxes in original image coordinates.
+    `psm` (Tesseract page segmentation mode) only applies to Tesseract."""
+    if pick_engine(engine, lang) == "rapidocr":
+        return _run_rapid(img)
+    return _run_tesseract(img, lang, psm)
+
+
+_RAPID = None
+
+
+def _rapid_engine():
+    global _RAPID
+    if _RAPID is None:
+        from rapidocr import RapidOCR
+        _RAPID = RapidOCR(params={"Global.log_level": "critical"})
+    return _RAPID
+
+
+def _run_rapid(img: Image.Image) -> OCRResult:
+    import numpy as np
+
+    if img.mode in ("RGBA", "LA", "P"):
+        rgba = img.convert("RGBA")
+        bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        img = Image.alpha_composite(bg, rgba)
+    # use_cls=False: screenshots are upright, and the text orientation
+    # classifier sometimes flips correct lines, garbling them.
+    out = _rapid_engine()(np.array(img.convert("RGB")), return_word_box=True, use_cls=False)
+    lines = []
+    if not getattr(out, "txts", None):  # nothing detected
+        return OCRResult(words=[], width=img.width, height=img.height)
+    for i, line in enumerate(out.word_results or ()):
+        words = []
+        for item in line:
+            if len(item) != 3:
+                continue
+            text, score, box = item
+            text = (text or "").strip()
+            if not text:
+                continue
+            xs = [p[0] for p in box]
+            ys = [p[1] for p in box]
+            left, top = int(min(xs)), int(min(ys))
+            words.append(Word(text=text, left=left, top=top,
+                              width=max(1, int(max(xs)) - left), height=max(1, int(max(ys)) - top),
+                              conf=float(score) * 100, block=0, par=0, line=i))
+        if words:
+            lines.append(words)
+    return OCRResult(words=_reading_order(lines), width=img.width, height=img.height)
+
+
+def _reading_order(lines: list[list[Word]]) -> list[Word]:
+    """Order detected text lines the way a person reads the screen.
+
+    Recursive XY cut: split the screen at clear vertical gaps (sidebars,
+    columns, cards) and horizontal gaps (paragraphs), read each part top to
+    bottom. Columns whose lines sit on shared rows are treated as a table
+    and read row by row instead. Each part becomes a block, so text output
+    puts a blank line between parts.
+    """
+    if not lines:
+        return []
+    boxes = []
+    for words in lines:
+        left = min(w.left for w in words)
+        top = min(w.top for w in words)
+        right = max(w.right for w in words)
+        bottom = max(w.top + w.height for w in words)
+        boxes.append((left, top, right, bottom, words))
+    line_h = statistics.median(b[3] - b[1] for b in boxes)
+
+    def rows_align(a, c) -> bool:
+        centers = [(x[1] + x[3]) / 2 for x in c]
+        hits = sum(any(abs((y[1] + y[3]) / 2 - cy) < 0.3 * line_h for cy in centers) for y in a)
+        return hits / max(1, len(a)) > 0.6
+
+    def cut(items, depth=0):
+        if len(items) <= 1 or depth > 24:
+            return [sorted(items, key=lambda b: (b[1], b[0]))]
+        for axis in (0, 1):  # 0: columns (x gaps), 1: paragraphs (y gaps)
+            lo_i, hi_i = (0, 2) if axis == 0 else (1, 3)
+            min_gap = 1.5 * line_h if axis == 0 else 0.8 * line_h
+            spans = sorted(items, key=lambda b: b[lo_i])
+            reach = spans[0][hi_i]
+            for b in spans[1:]:
+                if b[lo_i] - reach > min_gap:
+                    first = [x for x in items if x[lo_i] < b[lo_i]]
+                    second = [x for x in items if x[lo_i] >= b[lo_i]]
+                    if axis == 0 and rows_align(first, second):
+                        break
+                    return cut(first, depth + 1) + cut(second, depth + 1)
+                reach = max(reach, b[hi_i])
+        return [sorted(items, key=lambda b: (b[1], b[0]))]
+
+    ordered: list[Word] = []
+    for block, region in enumerate(cut(boxes)):
+        for n, (_, _, _, _, words) in enumerate(region):
+            for w in sorted(words, key=lambda w: w.left):
+                w.block, w.par, w.line = block, 0, n
+                ordered.append(w)
+    return ordered
+
+
+def _run_tesseract(img: Image.Image, lang: str, psm: int) -> OCRResult:
     exe = tesseract_path()
     prepared = preprocess(img)
     scale = prepared.width / img.width

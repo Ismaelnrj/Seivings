@@ -186,13 +186,13 @@ def test_real_chat_screenshot_uses_text_mode():
 
 
 @needs_ocr
-@pytest.mark.parametrize("name", ["chat", "dashboard", "settings"])
+@pytest.mark.parametrize("name", ["chat", "dashboard", "settings", "form"])
 def test_real_screenshots_word_recall(name):
     # Floors for the current engine on real browser screenshots. Raise them
     # when accuracy improves; a drop below them is a regression.
     floors = {
-        "rapidocr": {"chat": 0.9, "dashboard": 0.95, "settings": 0.95},
-        "tesseract": {"chat": 0.7, "dashboard": 0.9, "settings": 0.6},
+        "rapidocr": {"chat": 0.9, "dashboard": 0.95, "settings": 0.95, "form": 0.95},
+        "tesseract": {"chat": 0.7, "dashboard": 0.9, "settings": 0.6, "form": 0.7},
     }
     floor = floors[ocr.pick_engine()][name]
     res = convert(FIXTURES / f"{name}.png")
@@ -233,3 +233,7 @@ def test_charts_are_flagged_by_the_local_engine():
     assert any("charts, diagrams or pictures" in n for n in res.notes)
     chat = convert(FIXTURES / "chat.png", engine="local")
     assert chat.verdict == "use_text"
+    # Regression: input box borders next to their text once counted as
+    # chart graphics, so plain forms were sent to review.
+    form = convert(FIXTURES / "form.png", engine="local")
+    assert form.verdict == "use_text"

@@ -1,0 +1,18 @@
+GitHub
+GitLab
+Google
+
+Read more about GitHub Actions' OpenID Connect support here.
+
+PyPI Project Name (required)
+The project that will be created on PyPI when this publisher is used
+Owner (required)
+The GitHub organization name or GitHub username that owns the repository
+Repository name (required)
+The name of the GitHub repository that contains the publishing workflow
+Workflow name (required)
+The filename of the publishing workflow.
+seivings
+Ismaelnrj
+Seivings
+workflow.yml

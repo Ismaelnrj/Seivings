@@ -167,9 +167,9 @@ From [`benchmarks/bench.py`](benchmarks/bench.py), on synthetic renders (cleaner
 
 ### Whole picture: does the reader still get it right?
 
-[`benchmarks/whole_picture.py`](benchmarks/whole_picture.py) asks a reader model 8 questions about the three real screenshots, three ways: with the image, with the Seivings transform, and with local OCR text only. Several questions can only be answered from visuals (which toggles are on, how many bars, bar or line chart). It reports accuracy and the reader's exact input tokens.
+[`benchmarks/whole_picture.py`](benchmarks/whole_picture.py) asks a reader model 10 questions about four real screenshots, three ways: with the image, with the Seivings transform, and with local OCR text only. Several questions can only be answered from visuals (which toggles are on, how many bars, bar or line chart, which form field is still empty). It reports accuracy and the reader's exact input tokens.
 
-**Not run yet.** It needs an API key and costs about $0.10: `python benchmarks/whole_picture.py --run`. This is the number that decides whether transforms are good enough, and it belongs in this table once measured.
+**Not run yet.** It needs an API key and costs about $0.15: `python benchmarks/whole_picture.py --run`. This is the number that decides whether transforms are good enough, and it belongs in this table once measured.
 
 ## How the numbers are estimated
 

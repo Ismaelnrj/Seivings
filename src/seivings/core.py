@@ -152,11 +152,17 @@ def _graphics_fraction(img: Image.Image, words: list, width: int = 640, cell: in
     edges = small.filter(ImageFilter.FIND_EDGES).point(lambda v: 255 if v > 40 else 0)
     # The edge filter fires along the image border itself; blank it.
     ImageDraw.Draw(edges).rectangle((0, 0, size[0] - 1, size[1] - 1), outline=0, width=2)
+    # Ignore edges within 1.5 text lines of any text: input boxes, buttons,
+    # tabs and underlines frame text, and are not graphics. Charts and
+    # photos sit further away from their labels.
+    import statistics
+    line_h = statistics.median(w.height for w in words) if words else 0
+    pad = max(4.0, 1.5 * line_h * scale)
     mask = Image.new("L", size, 0)
     draw = ImageDraw.Draw(mask)
     for w in words:
-        draw.rectangle((w.left * scale - 4, w.top * scale - 4,
-                        w.right * scale + 4, (w.top + w.height) * scale + 4), fill=255)
+        draw.rectangle((w.left * scale - pad, w.top * scale - pad,
+                        w.right * scale + pad, (w.top + w.height) * scale + pad), fill=255)
     e, m = edges.load(), mask.load()
     total = graphic = 0
     for cy in range(0, size[1], cell):

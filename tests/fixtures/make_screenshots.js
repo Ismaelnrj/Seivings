@@ -5,6 +5,13 @@ const path = require('path');
 const fs = require('fs');
 const { chromium } = require('playwright');
 const pages = {
+form: `<body style="margin:0;font-family:system-ui,sans-serif;background:#fff;color:#222">
+<div style="display:flex;background:#f5f5f5;border-bottom:1px solid #ddd;font-size:18px">
+<div style="background:#0d6efd;color:#fff;padding:14px 22px">GitHub</div><div style="padding:14px 22px">GitLab</div><div style="padding:14px 22px">Google</div></div>
+<div style="max-width:560px;padding:20px 28px">
+<p style="font-size:16px">Read more about GitHub Actions' OpenID Connect support <a href="#">here</a>.</p>
+${[['PyPI Project Name','seivings','','The project that will be created on PyPI when this publisher is used'],['Owner','Ismaelnrj','','The GitHub organization name or GitHub username that owns the repository'],['Repository name','Seivings','','The name of the GitHub repository that contains the publishing workflow'],['Workflow name','','workflow.yml','The filename of the publishing workflow.']].map(([l,v,ph,h])=>`<div style="margin:18px 0"><div style="font-weight:600;font-size:16px;margin-bottom:6px">${l} <span style="font-weight:400;color:#555">(required)</span></div><input value="${v}" placeholder="${ph}" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px;border:1px solid #888;border-radius:4px"><div style="font-size:13px;color:#444;margin-top:6px">${h}</div></div>`).join('')}
+</div></body>`,
 chat: `<body style="margin:0;font-family:system-ui,sans-serif;background:#f4f4f5">
 <div style="display:flex;height:100vh"><aside style="width:240px;background:#18181b;color:#a1a1aa;padding:16px;font-size:13px">
 <div style="color:#fff;font-weight:600;margin-bottom:12px">Chats</div><div>Deploy fails on CI</div><div>Refactor auth module</div><div>SQL index question</div><div>Weekly planning</div></aside>
@@ -26,11 +33,13 @@ ${[['Email alerts','Get an email when a build fails.',true],['Weekly digest','A 
 };
 (async () => {
   const browser = await chromium.launch();
+  const only = process.argv.slice(2);  // optional: page names to regenerate
   for (const [name, html] of Object.entries(pages)) {
+    if (only.length && !only.includes(name)) continue;
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
     await page.setContent(html);
     await page.screenshot({ path: path.join(__dirname, `${name}.png`) });
-    fs.writeFileSync(path.join(__dirname, `${name}.txt`), await page.evaluate(() => document.body.innerText));
+    fs.writeFileSync(path.join(__dirname, `${name}.txt`), await page.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll('input')].map(i => i.value || i.placeholder)].join('\n')));
     await page.close();
   }
   await browser.close();

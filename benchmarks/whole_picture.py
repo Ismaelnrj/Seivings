@@ -7,7 +7,7 @@ local OCR text only. Several questions can only be answered from visuals
 should fail them and a good transform should not.
 
 Reports accuracy and the reader's exact input tokens (from the API's usage
-field) for each way. Spends real money: about $0.10 with the defaults. It
+field) for each way. Spends real money: about $0.15 with the defaults. It
 only calls the API with --run.
 """
 
@@ -44,6 +44,12 @@ QUESTIONS = {
          [["30"]], []),
         ("Is the Daily revenue chart a bar chart or a line chart? One word.",
          [["bar"]], ["line"]),
+    ],
+    "form": [
+        ("Which field in the form has not been filled in yet? Give its label.",
+         [["workflow name"]], ["owner", "repository name", "project name"]),
+        ("What repository name has been entered?",
+         [["seivings"]], []),
     ],
     "settings": [
         ("Which notification settings are switched on? List their names.",
@@ -98,7 +104,7 @@ def main() -> None:
     total_q = sum(len(q) for q in QUESTIONS.values())
     if not args.run:
         print(f"{len(QUESTIONS)} screenshots, {total_q} questions, 3 ways each.")
-        print(f"Transform model: {args.model}. Reader: {args.reader}. Estimated cost: about $0.10.")
+        print(f"Transform model: {args.model}. Reader: {args.reader}. Estimated cost: about $0.15.")
         print("Add --run to call the API (needs ANTHROPIC_API_KEY).")
         return
     if not transform.has_credentials():

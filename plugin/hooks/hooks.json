@@ -1,0 +1,17 @@
+{
+  "description": "Hand Claude the Seivings text version of images it reads, when that is safe and cheaper.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "seivings-hook",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

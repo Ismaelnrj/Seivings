@@ -1,0 +1,14 @@
+{
+  "name": "seivings",
+  "description": "Seivings: hand Claude compact text instead of screenshots, using far fewer tokens.",
+  "owner": {
+    "name": "Ismaelnrj"
+  },
+  "plugins": [
+    {
+      "name": "seivings",
+      "source": "./plugin",
+      "description": "When Claude reads a screenshot or image in your project, it gets compact text instead, using far fewer tokens."
+    }
+  ]
+}

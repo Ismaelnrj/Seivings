@@ -109,7 +109,32 @@ print(result.content_kind, result.verdict, result.saved_pct, result.transform_co
 
 ## Use with AI agents
 
-### Claude Code and other coding agents
+### Claude Code plugin (automatic)
+
+When Claude reads a screenshot or image in your project, it gets the Seivings text instead, with no action from you.
+
+```bash
+pipx install seivings          # puts the seivings-hook command on your PATH
+```
+
+Then, in Claude Code:
+
+```text
+/plugin install seivings --marketplace Ismaelnrj/Seivings
+```
+
+On older Claude Code versions: `claude plugin marketplace add Ismaelnrj/Seivings`, then `claude plugin install seivings@seivings`.
+
+How it behaves:
+
+- Only images inside the project folder are converted, and only when the verdict is `use_text`. Everything else reaches Claude unchanged.
+- The text starts with a note saying it replaced an image. If Claude needs the pixels, it reads the same file again and gets the original.
+- Conversions are cached by file content, so each screenshot is converted (and paid for) once.
+- It uses the Claude engine when `ANTHROPIC_API_KEY` is set where Claude Code runs, otherwise local OCR.
+- Images pasted straight into the chat are not files, so the plugin cannot see them. Save them into the project, or run `seivings --clipboard`.
+- `SEIVINGS_HOOK=off` turns it off.
+
+### Any coding agent
 
 Add this to your project's `CLAUDE.md` (or your agent's instructions file):
 
@@ -204,7 +229,7 @@ Bug reports with a sample image (where you can share one) help the most. See [CO
 ## Roadmap
 
 - Run and publish the whole picture benchmark.
-- Automatic use inside Claude Code through a plugin hook.
+- PDFs through the Claude Code plugin, not only images.
 - A shrunk image option for pictures where words cannot carry the meaning.
 - Transform the pictures inside text layer PDF pages and .docx files.
 - Batch processing of whole folders through the Message Batches API, at half the price.

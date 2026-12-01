@@ -6,7 +6,7 @@ FSL-1.1-ALv2
 
 ## Notice
 
-Copyright 2026 Ismaelnrj (https://github.com/Ismaelnrj)
+Copyright 2026 Ismael Naranjo Morales
 
 ## Terms and Conditions
 

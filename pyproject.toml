@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "seivings"
+version = "0.1.0"
+description = "Transform screenshots, scans, PDFs and documents into compact text or code that keeps the whole picture, so LLMs spend fewer tokens."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "FSL-1.1-ALv2"
+license-files = ["LICENSE.md"]
+authors = [{ name = "Ismaelnrj" }]
+keywords = ["ocr", "llm", "tokens", "screenshot", "pdf", "claude", "mcp"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Topic :: Text Processing",
+]
+dependencies = [
+    "anthropic>=2.14",
+    "onnxruntime>=1.18",
+    "pillow>=10.1",
+    "pypdfium2>=4.30",
+    "rapidocr>=3.10",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=2,<3"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+seivings = "seivings.cli:main"
+seivings-mcp = "seivings.mcp_server:main"
+seivings-hook = "seivings.hook:main"
+
+[project.urls]
+Homepage = "https://github.com/Ismaelnrj/Seivings"
+Issues = "https://github.com/Ismaelnrj/Seivings/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/seivings"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

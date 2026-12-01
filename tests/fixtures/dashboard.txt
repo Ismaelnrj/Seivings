@@ -1,0 +1,14 @@
+Acme Analytics Last 30 days
+Revenue
+$48,210
++12.4%
+Active users
+3,914
++5.1%
+Churn
+2.3%
+-0.4%
+Avg. session
+6m 12s
++0.8%
+Daily revenue

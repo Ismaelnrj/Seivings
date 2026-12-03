@@ -23,7 +23,7 @@ from xml.etree import ElementTree
 
 from PIL import Image
 
-from . import ocr, tokens, transform
+from . import controls, ocr, tokens, transform
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
 PDF_EXTS = {".pdf"}
@@ -245,6 +245,18 @@ def _ocr_image(img: Image.Image, mode: str, lang: str,
         mode = "code" if ocr.looks_like_code(result) else "text"
         if mode == "code" and engine == "tesseract":
             result = ocr.run(img, lang=lang, psm=6, engine=engine)
+    if mode != "code":
+        # Mark checkboxes, radio buttons and switches: [x] [ ] (*) ( ) [on] [off].
+        # A heuristic must never cost the user their text: on any error, keep
+        # the plain OCR result.
+        before = [w.text for w in result.words], list(result.words)
+        try:
+            result.controls = controls.annotate(img, result)
+        except Exception:
+            for w, text in zip(before[1], before[0]):
+                w.text = text
+            result.words = before[1]
+            result.controls = 0
     text = ocr.to_code(result) if mode == "code" else ocr.to_text(result)
     return _normalize(text, mode), mode, result
 
@@ -310,6 +322,8 @@ def _from_local(img: Image.Image, source: str, mode: str, lang: str, orig_tok: i
     text, used_mode, res = _ocr_image(img, mode, lang, ocr_engine)
     text_tok = tokens.text_tokens(text)
     graphics = _graphics_fraction(img, res.words)
+    if res.controls:
+        notes.append(f"read the state of {res.controls} checkbox(es), radio button(s) or switch(es)")
     verdict = _verdict(text, text_tok, orig_tok, res.confidence, graphics, notes)
     return Result(source=source, kind="image", mode=used_mode, text=text,
                   text_tokens=text_tok, original_tokens=orig_tok,

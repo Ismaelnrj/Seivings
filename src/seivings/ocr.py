@@ -89,6 +89,7 @@ class OCRResult:
     words: list[Word] = field(default_factory=list)
     width: int = 0
     height: int = 0
+    controls: int = 0  # checkboxes, radios and switches marked in the words
 
     @property
     def confidence(self) -> float:

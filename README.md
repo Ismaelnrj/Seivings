@@ -225,6 +225,15 @@ From [`benchmarks/bench.py`](benchmarks/bench.py), on synthetic renders (cleaner
 - Scanned PDF pages are transformed; PDF pages with a text layer use that text, so their pictures are not described yet.
 - Images embedded inside .docx files are not converted yet.
 
+## Privacy, safety and support
+
+- **Seivings collects nothing.** It has no servers, no accounts and no tracking. Its author never sees your files, your keys or how you use it.
+- **The `local` engine keeps everything on your machine.** Use it (`--engine local`) for anything private or confidential.
+- **The `claude` engine sends each image to Anthropic** with your own API key, under Anthropic's terms, and Anthropic bills you directly. Only send images you are allowed to share with Anthropic.
+- **Check what matters.** Seivings is provided as is, without warranty (see the license). Read the notes on `review` verdicts, and check transformed code before running it.
+- **Support is best effort**, through GitHub issues. Issues are public, so never attach screenshots containing passwords, keys or personal data.
+- **Security problems** go privately through [SECURITY.md](SECURITY.md).
+
 ## License
 
 Seivings is **source available** under the [Functional Source License 1.1, Apache 2.0 Future License](LICENSE.md) (FSL-1.1-ALv2).

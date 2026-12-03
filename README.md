@@ -145,7 +145,7 @@ How it behaves:
 - The text starts with a note saying it replaced an image. If Claude needs the pixels, it reads the same file again and gets the original.
 - Conversions are cached by file content, so each screenshot is converted (and paid for) once.
 - It uses the Claude engine when `ANTHROPIC_API_KEY` is set where Claude Code runs, otherwise local OCR.
-- Images pasted straight into the chat are not files, so the plugin cannot see them. Save them into the project, or run `seivings --clipboard`.
+- Images pasted straight into the chat are not files, and Claude Code hooks cannot change them. For those, copy the screenshot and type `/seivings:paste` instead of pasting: Claude receives the Seivings text instead of the image. Add what you want after it, for example `/seivings:paste why does this test fail?`
 - `SEIVINGS_HOOK=off` turns it off.
 
 ### Any coding agent

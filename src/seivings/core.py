@@ -7,8 +7,9 @@ Two engines:
   word by word against local OCR.
 * local: OCR on this machine. Free and private, but it only recovers words.
 
-"auto" uses Claude when an API key is configured, else local. If the Claude
-call fails, Seivings falls back to local OCR and says so.
+"auto" means local for now: the claude engine is experimental and opt in
+(--engine claude or SEIVINGS_ENGINE=claude). If a Claude call fails,
+Seivings falls back to local OCR and says so.
 """
 
 from __future__ import annotations
@@ -230,7 +231,9 @@ def resolve_engine(engine: str | None = None) -> str:
     if engine not in ENGINES:
         raise ValueError(f"engine must be one of {ENGINES}")
     if engine == "auto":
-        return "claude" if transform.has_credentials() else "local"
+        # The claude engine is experimental until it has been checked against
+        # the live API, so nobody is sent to it (and billed) without asking.
+        return "local"
     return engine
 
 

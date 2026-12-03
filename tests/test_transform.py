@@ -111,14 +111,17 @@ def test_network_error_falls_back_to_local_ocr():
     assert any("could not reach the Claude API" in note for note in res.notes)
 
 
-def test_auto_engine_needs_a_key(monkeypatch):
+def test_claude_engine_is_opt_in(monkeypatch):
     monkeypatch.delenv("SEIVINGS_ENGINE", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
     assert core.resolve_engine("auto") == "local"
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
-    assert core.resolve_engine("auto") == "claude"
-    assert core.resolve_engine("local") == "local"
+    # Experimental engine: a key alone never opts anyone in.
+    assert core.resolve_engine("auto") == "local"
+    assert core.resolve_engine("claude") == "claude"
+    monkeypatch.setenv("SEIVINGS_ENGINE", "claude")
+    assert core.resolve_engine() == "claude"
 
 
 def test_large_images_are_shrunk_to_what_the_model_reads():

@@ -215,12 +215,23 @@ def _run_rapid(img: Image.Image) -> OCRResult:
     import numpy as np
 
     img = on_white(img)
+    width, height = img.size
+    if min(width, height) < 8:  # no readable text fits
+        return OCRResult(words=[], width=width, height=height)
+    if max(width, height) > 8 * min(width, height):
+        # RapidOCR scales the short side up to 736 px, so a 3 x 400 sliver
+        # became 736 x 98,000 and took 36 s. Pad the short side (right or
+        # bottom, so word coordinates stay valid) to at most 8:1.
+        size = (max(width, height // 8 + 1), max(height, width // 8 + 1))
+        canvas = Image.new("RGB", size, img.getpixel((0, 0)))
+        canvas.paste(img, (0, 0))
+        img = canvas
     # use_cls=False: screenshots are upright, and the text orientation
     # classifier sometimes flips correct lines, garbling them.
     out = _rapid_engine()(np.array(img), return_word_box=True, use_cls=False)
     lines = []
     if not getattr(out, "txts", None):  # nothing detected
-        return OCRResult(words=[], width=img.width, height=img.height)
+        return OCRResult(words=[], width=width, height=height)
     for i, line in enumerate(out.word_results or ()):
         words = []
         for item in line:
@@ -238,7 +249,7 @@ def _run_rapid(img: Image.Image) -> OCRResult:
                               conf=float(score) * 100, block=0, par=0, line=i))
         if words:
             lines.append(words)
-    return OCRResult(words=_reading_order(lines), width=img.width, height=img.height)
+    return OCRResult(words=_reading_order(lines), width=width, height=height)
 
 
 def _reading_order(lines: list[list[Word]]) -> list[Word]:
@@ -261,28 +272,48 @@ def _reading_order(lines: list[list[Word]]) -> list[Word]:
         boxes.append((left, top, right, bottom, words))
     line_h = statistics.median(b[3] - b[1] for b in boxes)
 
-    def rows_align(a, c) -> bool:
+    def aligned(a, c) -> float:
         centers = [(x[1] + x[3]) / 2 for x in c]
         hits = sum(any(abs((y[1] + y[3]) / 2 - cy) < 0.3 * line_h for cy in centers) for y in a)
-        return hits / max(1, len(a)) > 0.6
+        return hits / max(1, len(a))
+
+    def is_table(a, c) -> bool:
+        """Side by side parts read row by row when they look like a table:
+        short cells whose rows line up. A form or article beside a sidebar
+        of sentences lines up too, but must be read one column at a time,
+        or the sidebar's text lands between a label and its value."""
+        def short(part):
+            return statistics.median(len(x[4]) for x in part) <= 4
+        return aligned(a, c) > 0.6 and aligned(c, a) > 0.6 and short(a) and short(c)
+
+    def rows(items):
+        """Top to bottom, and left to right within a row: boxes on one row
+        rarely share the exact same top edge."""
+        out, row = [], []
+        for b in sorted(items, key=lambda b: (b[1] + b[3]) / 2):
+            if row and (b[1] + b[3]) / 2 - (row[0][1] + row[0][3]) / 2 > 0.5 * line_h:
+                out.extend(sorted(row, key=lambda x: x[0]))
+                row = []
+            row.append(b)
+        return out + sorted(row, key=lambda x: x[0])
 
     def cut(items, depth=0):
         if len(items) <= 1 or depth > 24:
-            return [sorted(items, key=lambda b: (b[1], b[0]))]
+            return [rows(items)]
         for axis in (0, 1):  # 0: columns (x gaps), 1: paragraphs (y gaps)
             lo_i, hi_i = (0, 2) if axis == 0 else (1, 3)
-            min_gap = 1.5 * line_h if axis == 0 else 0.8 * line_h
+            min_gap = 0.8 * line_h  # a gutter about one line wide separates columns
             spans = sorted(items, key=lambda b: b[lo_i])
             reach = spans[0][hi_i]
             for b in spans[1:]:
                 if b[lo_i] - reach > min_gap:
                     first = [x for x in items if x[lo_i] < b[lo_i]]
                     second = [x for x in items if x[lo_i] >= b[lo_i]]
-                    if axis == 0 and rows_align(first, second):
+                    if axis == 0 and is_table(first, second):
                         break
                     return cut(first, depth + 1) + cut(second, depth + 1)
                 reach = max(reach, b[hi_i])
-        return [sorted(items, key=lambda b: (b[1], b[0]))]
+        return [rows(items)]
 
     ordered: list[Word] = []
     for block, region in enumerate(cut(boxes)):

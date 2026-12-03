@@ -30,14 +30,14 @@ That is about 120 tokens instead of 1,196 for the image, and the reader still kn
 
 ## Two engines
 
-| | `claude` (default when a key is set) | `local` |
+| | `claude` (opt in, experimental) | `local` (default) |
 |---|---|---|
 | What it keeps | The whole picture: text, layout, state, chart data, diagrams | The words, in reading order, with code indentation, plus which checkboxes, radio buttons and switches are on |
 | How | A Claude vision model transforms the image once, then local OCR fact checks every on screen text | OCR on your machine (RapidOCR, or Tesseract) |
 | Cost | Your Anthropic API usage, see below | Free |
 | Privacy | The image is sent to Anthropic | Nothing leaves your machine |
 
-`auto` (the default) uses `claude` when `ANTHROPIC_API_KEY` is set and `local` otherwise. If a Claude call fails (network, refusal, bad key), Seivings falls back to local OCR and says so.
+`local` is the default. Turn on `claude` with `--engine claude` or `SEIVINGS_ENGINE=claude`; it needs `ANTHROPIC_API_KEY`. If a Claude call fails (network, refusal, bad key), Seivings falls back to local OCR and says so.
 
 > **The `claude` engine is experimental.** Its code is covered by tests with a simulated API, but it has not yet been checked against the live API. Until it has, rely on the `local` engine for anything important.
 
@@ -87,18 +87,18 @@ Local OCR uses RapidOCR, whose English models are bundled (about 380 MB installe
 ## Usage
 
 ```bash
-seivings screenshot.png                     # transformed text to stdout, summary to stderr
-seivings --engine local shot.png            # never send the image anywhere
-seivings --model claude-haiku-5-5 shot.png  # cheapest Claude transform
+seivings screenshot.png                     # text to stdout, summary to stderr (local, private)
+seivings -e claude shot.png                 # whole picture transform (experimental, needs a key)
+seivings -e claude --model claude-haiku-5-5 shot.png   # cheapest Claude transform
 seivings report.pdf -o out/                 # writes out/report.pdf.txt
 seivings docs/ --json                       # every supported file in a folder, as JSON
 seivings --clipboard | pbcopy               # the image on your clipboard (macOS)
 ```
 
-The text goes to stdout and the summary goes to stderr, so you can pipe the text anywhere. A summary looks like this (example numbers):
+The text goes to stdout and the summary goes to stderr, so you can pipe the text anywhere. A summary looks like this:
 
 ```text
-settings.png | original ~1,196 tok | text ~117 tok | saved 90% | as ui | engine claude-sonnet-5-5 $0.0056 | verified 100% | verdict: use_text
+settings.png | original ~1,196 tok | text ~94 tok | saved 92% | OCR confidence 100% | verdict: use_text
 ```
 
 Options: `--engine auto|claude|local`, `--model`, `--effort low|medium|high` (default `low`), `--mode auto|text|code` (layout hint), `--ocr auto|rapidocr|tesseract`, `--tier high|standard` (image pricing tier for the estimate), `--fence LANG`, `-q`. The engine and model can also come from `SEIVINGS_ENGINE` and `SEIVINGS_MODEL`.
@@ -144,7 +144,7 @@ How it behaves:
 - Only images inside the project folder are converted, and only when the verdict is `use_text`. Everything else reaches Claude unchanged.
 - The text starts with a note saying it replaced an image. If Claude needs the pixels, it reads the same file again and gets the original.
 - Conversions are cached by file content, so each screenshot is converted (and paid for) once.
-- It uses the Claude engine when `ANTHROPIC_API_KEY` is set where Claude Code runs, otherwise local OCR.
+- It uses the local engine unless you set `SEIVINGS_ENGINE=claude` where Claude Code runs.
 - Images pasted straight into the chat are not files, and Claude Code hooks cannot change them. For those, copy the screenshot and type `/seivings:paste` instead of pasting: Claude receives the Seivings text instead of the image. Add what you want after it, for example `/seivings:paste why does this test fail?`
 - `SEIVINGS_HOOK=off` turns it off.
 
@@ -183,7 +183,7 @@ The server exposes one tool, `read_as_text(path, mode)`. It only opens supported
 
 ### Local OCR on real browser screenshots
 
-Screenshots of a chat app, a dashboard and a settings page, rendered by Chromium ([`tests/fixtures`](tests/fixtures)), scored against the exact page text:
+Screenshots of a chat app, a dashboard and a settings page, rendered by Chromium ([`tests/fixtures`](https://github.com/Ismaelnrj/Seivings/tree/main/tests/fixtures)), scored against the exact page text:
 
 | Engine | Words missed or wrong | Code lines wrong (114 lines) |
 |---|---:|---:|
@@ -192,7 +192,7 @@ Screenshots of a chat app, a dashboard and a settings page, rendered by Chromium
 
 ### Token savings with the local engine
 
-From [`benchmarks/bench.py`](benchmarks/bench.py), on synthetic renders (cleaner than real screenshots, so read accuracy as a best case):
+From [`benchmarks/bench.py`](https://github.com/Ismaelnrj/Seivings/blob/main/benchmarks/bench.py), on synthetic renders (cleaner than real screenshots, so read accuracy as a best case):
 
 | Input | As image/PDF | As text | Saved | Text accuracy | Verdict |
 |---|---:|---:|---:|---:|---|
@@ -206,7 +206,7 @@ From [`benchmarks/bench.py`](benchmarks/bench.py), on synthetic renders (cleaner
 
 ### Whole picture: does the reader still get it right?
 
-[`benchmarks/whole_picture.py`](benchmarks/whole_picture.py) asks a reader model 10 questions about four real screenshots, three ways: with the image, with the Seivings transform, and with local OCR text only. Several questions can only be answered from visuals (which toggles are on, how many bars, bar or line chart, which form field is still empty). It reports accuracy and the reader's exact input tokens.
+[`benchmarks/whole_picture.py`](https://github.com/Ismaelnrj/Seivings/blob/main/benchmarks/whole_picture.py) asks a reader model 10 questions about four real screenshots, three ways: with the image, with the Seivings transform, and with local OCR text only. Several questions can only be answered from visuals (which toggles are on, how many bars, bar or line chart, which form field is still empty). It reports accuracy and the reader's exact input tokens.
 
 **Not run yet.** It needs an API key and costs about $0.15: `python benchmarks/whole_picture.py --run`. This is the number that decides whether transforms are good enough, and it belongs in this table once measured.
 
@@ -232,22 +232,22 @@ From [`benchmarks/bench.py`](benchmarks/bench.py), on synthetic renders (cleaner
 - **The `claude` engine sends each image to Anthropic** with your own API key, under Anthropic's terms, and Anthropic bills you directly. Only send images you are allowed to share with Anthropic.
 - **Check what matters.** Seivings is provided as is, without warranty (see the license). Read the notes on `review` verdicts, and check transformed code before running it.
 - **Support is best effort**, through GitHub issues. Issues are public, so never attach screenshots containing passwords, keys or personal data.
-- **Security problems** go privately through [SECURITY.md](SECURITY.md).
+- **Security problems** go privately through [SECURITY.md](https://github.com/Ismaelnrj/Seivings/blob/main/SECURITY.md).
 
 ## License
 
-Seivings is **source available** under the [Functional Source License 1.1, Apache 2.0 Future License](LICENSE.md) (FSL-1.1-ALv2).
+Seivings is **source available** under the [Functional Source License 1.1, Apache 2.0 Future License](https://github.com/Ismaelnrj/Seivings/blob/main/LICENSE.md) (FSL-1.1-ALv2).
 
 - **You can** use it for free, at home or at work, read and change the code, share copies, and contribute.
 - **You cannot** offer Seivings, or a product with the same or substantially similar functionality, as a commercial product or service that competes with it.
 - **Two years after each release**, that release becomes available under the Apache License 2.0.
 - **The Seivings name** is not licensed for use by others.
 
-This summary is not legal advice; [LICENSE.md](LICENSE.md) is the binding text.
+This summary is not legal advice; [LICENSE.md](https://github.com/Ismaelnrj/Seivings/blob/main/LICENSE.md) is the binding text.
 
 ## Contributing
 
-Bug reports with a sample image (where you can share one) help the most. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports with a sample image (where you can share one) help the most. See [CONTRIBUTING.md](https://github.com/Ismaelnrj/Seivings/blob/main/CONTRIBUTING.md).
 
 ## Roadmap
 

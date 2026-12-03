@@ -23,7 +23,7 @@ from xml.etree import ElementTree
 
 from PIL import Image
 
-from . import ocr, tokens, transform
+from . import controls, ocr, tokens, transform
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
 PDF_EXTS = {".pdf"}
@@ -148,7 +148,7 @@ def _graphics_fraction(img: Image.Image, words: list, width: int = 640, cell: in
 
     scale = min(1.0, width / img.width)
     size = (max(1, round(img.width * scale)), max(1, round(img.height * scale)))
-    small = ImageOps.grayscale(img.convert("RGB")).resize(size)
+    small = ImageOps.grayscale(ocr.on_white(img)).resize(size)
     edges = small.filter(ImageFilter.FIND_EDGES).point(lambda v: 255 if v > 40 else 0)
     # The edge filter fires along the image border itself; blank it.
     ImageDraw.Draw(edges).rectangle((0, 0, size[0] - 1, size[1] - 1), outline=0, width=2)
@@ -235,18 +235,23 @@ def resolve_engine(engine: str | None = None) -> str:
 
 
 def _ocr_image(img: Image.Image, mode: str, lang: str,
-               ocr_engine: str | None = None) -> tuple[str, str, ocr.OCRResult]:
+               ocr_engine: str | None = None) -> tuple[str, str, ocr.OCRResult, int]:
+    """Local OCR text, the mode used, the OCR result, and how many
+    checkboxes, radio buttons and switches were marked."""
     # Tesseract page segmentation: 3 (automatic) suits prose, UI and multi
     # column layouts; 6 (one uniform block) reads code listings more
     # accurately. RapidOCR ignores it.
     engine = ocr.pick_engine(ocr_engine, lang)
+    img = ocr.on_white(img)  # once, for OCR and the control detector alike
     result = ocr.run(img, lang=lang, psm=6 if mode == "code" else 3, engine=engine)
     if mode == "auto":
         mode = "code" if ocr.looks_like_code(result) else "text"
         if mode == "code" and engine == "tesseract":
             result = ocr.run(img, lang=lang, psm=6, engine=engine)
+    # Mark checkboxes, radio buttons and switches: [x] [ ] (*) ( ) [on] [off].
+    marked = controls.annotate(img, result) if mode != "code" else 0
     text = ocr.to_code(result) if mode == "code" else ocr.to_text(result)
-    return _normalize(text, mode), mode, result
+    return _normalize(text, mode), mode, result, marked
 
 
 def convert_image(img: Image.Image, source: str = "<image>", mode: str = "auto",
@@ -307,9 +312,11 @@ def _from_transform(t: transform.Transform, img: Image.Image, source: str, orig_
 
 def _from_local(img: Image.Image, source: str, mode: str, lang: str, orig_tok: int,
                 ocr_engine: str | None, notes: list[str]) -> Result:
-    text, used_mode, res = _ocr_image(img, mode, lang, ocr_engine)
+    text, used_mode, res, marked = _ocr_image(img, mode, lang, ocr_engine)
     text_tok = tokens.text_tokens(text)
     graphics = _graphics_fraction(img, res.words)
+    if marked:
+        notes.append(f"read the state of {marked} checkbox(es), radio button(s) or switch(es)")
     verdict = _verdict(text, text_tok, orig_tok, res.confidence, graphics, notes)
     return Result(source=source, kind="image", mode=used_mode, text=text,
                   text_tokens=text_tok, original_tokens=orig_tok,

@@ -145,13 +145,18 @@ def available() -> bool:
     return rapidocr_available() or tesseract_available()
 
 
+def on_white(img: Image.Image) -> Image.Image:
+    """The image as RGB, with any transparency laid over white: what every
+    engine and the control detector read."""
+    if img.mode in ("RGBA", "LA", "P", "PA"):
+        rgba = img.convert("RGBA")
+        img = Image.alpha_composite(Image.new("RGBA", rgba.size, (255, 255, 255, 255)), rgba)
+    return img if img.mode == "RGB" else img.convert("RGB")
+
+
 def preprocess(img: Image.Image) -> Image.Image:
     """Grayscale, flip dark themes to dark on light, upscale small images."""
-    if img.mode in ("RGBA", "LA", "P"):
-        img = img.convert("RGBA")
-        bg = Image.new("RGBA", img.size, (255, 255, 255, 255))
-        img = Image.alpha_composite(bg, img)
-    gray = ImageOps.grayscale(img)
+    gray = ImageOps.grayscale(on_white(img))
     # Dark mode screenshots (light text on dark background) OCR much better
     # inverted. The median pixel tells us which color is the background.
     hist = gray.histogram()
@@ -209,13 +214,10 @@ def _rapid_engine():
 def _run_rapid(img: Image.Image) -> OCRResult:
     import numpy as np
 
-    if img.mode in ("RGBA", "LA", "P"):
-        rgba = img.convert("RGBA")
-        bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
-        img = Image.alpha_composite(bg, rgba)
+    img = on_white(img)
     # use_cls=False: screenshots are upright, and the text orientation
     # classifier sometimes flips correct lines, garbling them.
-    out = _rapid_engine()(np.array(img.convert("RGB")), return_word_box=True, use_cls=False)
+    out = _rapid_engine()(np.array(img), return_word_box=True, use_cls=False)
     lines = []
     if not getattr(out, "txts", None):  # nothing detected
         return OCRResult(words=[], width=img.width, height=img.height)

@@ -121,10 +121,10 @@ def tier_for(model: str) -> str:
 def encode_image(img: Image.Image, model: str) -> tuple[str, str]:
     """Resize to exactly what the model would process (same tokens, smaller
     upload), then encode as PNG, or JPEG when the PNG is too large."""
-    if img.mode not in ("RGB", "L"):
-        rgba = img.convert("RGBA")
-        bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
-        img = Image.alpha_composite(bg, rgba).convert("RGB")
+    from .ocr import on_white
+
+    if img.mode != "L":
+        img = on_white(img)
     size = tokens.resized_size(img.width, img.height, tier_for(model))
     if size != img.size:
         img = img.resize(size, Image.LANCZOS)

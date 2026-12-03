@@ -32,12 +32,26 @@ That is about 120 tokens instead of 1,196 for the image, and the reader still kn
 
 | | `claude` (default when a key is set) | `local` |
 |---|---|---|
-| What it keeps | The whole picture: text, layout, state, chart data, diagrams | The words, in reading order, with code indentation |
+| What it keeps | The whole picture: text, layout, state, chart data, diagrams | The words, in reading order, with code indentation, plus which checkboxes, radio buttons and switches are on |
 | How | A Claude vision model transforms the image once, then local OCR fact checks every on screen text | OCR on your machine (RapidOCR, or Tesseract) |
 | Cost | Your Anthropic API usage, see below | Free |
 | Privacy | The image is sent to Anthropic | Nothing leaves your machine |
 
 `auto` (the default) uses `claude` when `ANTHROPIC_API_KEY` is set and `local` otherwise. If a Claude call fails (network, refusal, bad key), Seivings falls back to local OCR and says so.
+
+> **The `claude` engine is experimental.** Its code is covered by tests with a simulated API, but it has not yet been checked against the live API. Until it has, rely on the `local` engine for anything important.
+
+### Checkboxes, radio buttons and switches (local engine)
+
+OCR reads "Remember me" the same whether its box is ticked or not. The local engine also looks at the pixels beside each line of text and marks the state:
+
+```text
+[x] Remember me on this device      ( ) Free
+[ ] Subscribe to the newsletter     (*) Pro
+Dark mode [on]                      Desktop notifications [off]
+```
+
+It prefers silence to guessing: a control is only marked when its shape and state are clear, and radio buttons must come in a group. On 90 controls in 14 test screenshots with different styles, sizes, themes and resolutions, it reads 97% correctly, with no false marks on 34 lookalike icons (status dots, avatars, toolbar icons) or on plain text full of O's and zeros. Those screenshots also guided its tuning; on first sight of each set, before fixes, it scored 78%, 31%, 57% and 95%. Expect lower numbers on styles it has not seen.
 
 ### What a transform costs
 
@@ -131,7 +145,7 @@ How it behaves:
 - The text starts with a note saying it replaced an image. If Claude needs the pixels, it reads the same file again and gets the original.
 - Conversions are cached by file content, so each screenshot is converted (and paid for) once.
 - It uses the Claude engine when `ANTHROPIC_API_KEY` is set where Claude Code runs, otherwise local OCR.
-- Images pasted straight into the chat are not files, so the plugin cannot see them. Save them into the project, or run `seivings --clipboard`.
+- Images pasted straight into the chat are not files, and Claude Code hooks cannot change them. For those, copy the screenshot and type `/seivings:paste` instead of pasting: Claude receives the Seivings text instead of the image. Add what you want after it, for example `/seivings:paste why does this test fail?`
 - `SEIVINGS_HOOK=off` turns it off.
 
 ### Any coding agent
@@ -207,9 +221,18 @@ From [`benchmarks/bench.py`](benchmarks/bench.py), on synthetic renders (cleaner
 
 - Transforms can still miss or misread details; the fact check catches invented text, not wrong colors or miscounted bars. Read the notes on `review` verdicts.
 - Chart values that are not printed on the chart are estimates, marked `# estimated`.
-- The local engine only recovers words: it cannot see which toggle is on or what a chart shows.
+- The local engine reads words and the state of common checkboxes, radio buttons and switches, but not placeholders, colors or charts. Unusual control styles may be left unmarked.
 - Scanned PDF pages are transformed; PDF pages with a text layer use that text, so their pictures are not described yet.
 - Images embedded inside .docx files are not converted yet.
+
+## Privacy, safety and support
+
+- **Seivings collects nothing.** It has no servers, no accounts and no tracking. Its author never sees your files, your keys or how you use it.
+- **The `local` engine keeps everything on your machine.** Use it (`--engine local`) for anything private or confidential.
+- **The `claude` engine sends each image to Anthropic** with your own API key, under Anthropic's terms, and Anthropic bills you directly. Only send images you are allowed to share with Anthropic.
+- **Check what matters.** Seivings is provided as is, without warranty (see the license). Read the notes on `review` verdicts, and check transformed code before running it.
+- **Support is best effort**, through GitHub issues. Issues are public, so never attach screenshots containing passwords, keys or personal data.
+- **Security problems** go privately through [SECURITY.md](SECURITY.md).
 
 ## License
 

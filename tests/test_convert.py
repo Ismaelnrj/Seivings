@@ -237,3 +237,49 @@ def test_charts_are_flagged_by_the_local_engine():
     # chart graphics, so plain forms were sent to review.
     form = convert(FIXTURES / "form.png", engine="local")
     assert form.verdict == "use_text"
+
+
+def _sidebar_form():
+    """A form with a sidebar of sentences beside it, one gutter apart, whose
+    lines happen to sit on the same rows (like GitHub's new release page)."""
+    from PIL import ImageFont
+    font = ImageFont.truetype(SANS, 16)
+    img = Image.new("RGB", (900, 330), "white")
+    d = ImageDraw.Draw(img)
+    form = ["Release title", "Seivings 0.1.0", "Release notes", "First release of the tool", "Target", "main"]
+    side = ["It is common practice to", "prefix version names with", "the letter v. Good tags", "are v1.0.0 or v2.3.4 here", "If the tag is not meant", "for production use it"]
+    for i, (a, b) in enumerate(zip(form, side)):
+        d.text((20, 20 + i * 48), a, font=font, fill=(20, 20, 20))
+        d.text((300, 20 + i * 48), b, font=font, fill=(90, 90, 90))
+    return img
+
+
+@pytest.mark.skipif(not ocr.rapidocr_available() or SANS is None, reason="needs RapidOCR and fonts")
+def test_sidebar_text_does_not_land_between_label_and_value():
+    # Regression: the sidebar's "v1.0.0 or v2.3.4" was read between "Release
+    # title" and its value, so a reader could take it for the title.
+    lines = convert_image(_sidebar_form(), engine="local").text.split("\n")
+    lines = [ln for ln in lines if ln.strip()]
+    i = lines.index("Release title")
+    assert lines[i + 1] == "Seivings 0.1.0"
+
+
+@pytest.mark.skipif(not ocr.rapidocr_available(), reason="needs RapidOCR")
+def test_slivers_are_fast():
+    # Regression: RapidOCR scaled a 3 x 400 image to 736 x 98,000 (36 s).
+    import time
+    start = time.time()
+    res = convert_image(Image.new("RGB", (3, 400), "white"), engine="local")
+    assert time.time() - start < 5 and res.verdict == "keep_original"
+
+
+@pytest.mark.skipif(not ocr.rapidocr_available() or SANS is None, reason="needs RapidOCR and fonts")
+def test_same_row_reads_left_to_right():
+    from PIL import ImageFont
+    font = ImageFont.truetype(SANS, 18)
+    img = Image.new("RGB", (700, 80), "white")
+    d = ImageDraw.Draw(img)
+    for x, y, word in ((20, 30, "GitHub"), (240, 28, "GitLab"), (460, 26, "Google")):  # tops differ slightly
+        d.text((x, y), word, font=font, fill=(20, 20, 20))
+    text = " ".join(convert_image(img, engine="local").text.split())
+    assert text == "GitHub GitLab Google"

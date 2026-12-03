@@ -19,12 +19,12 @@ EPILOG = """engines:
           the whole picture (layout, state, chart data). Needs ANTHROPIC_API_KEY;
           the image is sent to Anthropic. Checked against local OCR.
   local   OCR on this machine: free and private, but only the words.
-  auto    claude when ANTHROPIC_API_KEY is set, else local (default).
+  auto    local for now (default): the claude engine is experimental and opt in.
 
 examples:
   seivings screenshot.png                 print the text, savings on stderr
-  seivings --engine local shot.png        never send the image anywhere
-  seivings --model claude-haiku-5-5 a.png cheapest Claude transform
+  seivings --engine claude shot.png       whole picture transform (needs ANTHROPIC_API_KEY)
+  seivings -e claude --model claude-haiku-5-5 a.png   cheapest Claude transform
   seivings --mode code snippet.png        keep indentation (code, terminals, tables)
   seivings report.pdf -o out/             write out/report.pdf.txt
   seivings docs/ --json                   every supported file in a folder, as JSON

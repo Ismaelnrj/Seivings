@@ -15,7 +15,7 @@ Read `HANDOFF.md` first: goal, current state, what already failed and why, and t
 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -e ".[dev,mcp]"
-pytest -q                          # 75 tests; OCR tests skip without RapidOCR or fonts
+pytest -q                          # 75 pass, 1 skipped (live API, opt in)
 python benchmarks/bench.py         # must match the table in README.md
 claude plugin validate plugin      # plugin and marketplace manifests
 ```

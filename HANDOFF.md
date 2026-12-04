@@ -53,7 +53,7 @@ Wrong assumptions, ruled out with evidence. Do not retry them.
 |---|---|
 | Synthetic renders represent real screenshots | Real browser screenshots exposed three bugs the synthetic tests hid |
 | Tesseract is good enough | 9.1% of words missed on real UI against 1.5% for RapidOCR |
-| Tesseract `psm 11` works as a fact checker | Recall stayed at 67% to 81% |
+| Tesseract `psm 11` works as a fact checker | Word recall 81% on chat and 67% on settings, no better than the normal mode |
 | Ink width per letter detects monospace fonts | Short and long words differ; a line fit of width against letters works |
 | RapidOCR's orientation classifier is harmless | It flipped and garbled correct lines; `use_cls=False` |
 | Text area share detects charts | Could not separate dashboards from text pages; edge density far from text works |

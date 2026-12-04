@@ -17,6 +17,7 @@ from __future__ import annotations
 import difflib
 import os
 import re
+import unicodedata
 import zipfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -185,7 +186,35 @@ def _graphics_fraction(img: Image.Image, words: list, width: int = 640, cell: in
     return graphic / max(1, total)
 
 
-_WORD = re.compile(r"[A-Za-z0-9]+")
+_WORD = re.compile(r"[^\W_]+")  # letters and digits in any alphabet
+
+# Scripts the local OCR engines can read. Latin and digits always: invented
+# Latin text must show up as unconfirmed, never hide as "unreadable".
+# RapidOCR's bundled model also reads Greek, Chinese and Japanese (measured:
+# it has no Cyrillic, Arabic, Hebrew, Devanagari, Hangul or Thai).
+ALWAYS_READABLE = {"LATIN", "DIGIT"}
+RAPIDOCR_SCRIPTS = ALWAYS_READABLE | {"GREEK", "CJK", "HIRAGANA", "KATAKANA"}
+_SPLIT_INTO_CHARACTERS = {"CJK", "HIRAGANA", "KATAKANA"}  # written without spaces
+
+
+def _script(ch: str) -> str:
+    """The script of a character, from its Unicode name: LATIN, CYRILLIC..."""
+    if ch.isdigit():
+        return "DIGIT"
+    name = unicodedata.name(ch, "")
+    return name.split(" ")[0] if name else "OTHER"
+
+
+def _tokens(text: str) -> list[str]:
+    """Words in any alphabet, lowercased. Chinese and Japanese have no spaces
+    between words, so they are compared character by character."""
+    out: list[str] = []
+    for tok in _WORD.findall(text):
+        if any(_script(c) in _SPLIT_INTO_CHARACTERS for c in tok):
+            out.extend(tok)
+        elif len(tok) > 1 or tok.isdigit():
+            out.append(tok.lower())
+    return out
 
 
 def _claims(t: transform.Transform) -> list[str]:
@@ -203,27 +232,47 @@ def _claims(t: transform.Transform) -> list[str]:
     return [q for q in quoted if _WORD.search(q)]
 
 
-def verify(t: transform.Transform, ocr_words: list[str]) -> tuple[float | None, list[str]]:
-    """Share of the transform's on screen texts that local OCR also found,
-    and the ones it did not. A text counts as found when at least 75% of its
-    words match OCR words, allowing small spelling differences (OCR reads
-    "CI" as "Cl" now and then)."""
-    vocab = sorted({tok.lower() for w in ocr_words for tok in _WORD.findall(w)})
+@dataclass
+class Check:
+    verified: float | None  # share of checkable on screen texts OCR confirmed
+    missing: list[str]  # texts OCR could have read but did not find
+    unreadable: list[str]  # texts in a script local OCR cannot read
+    scripts: list[str]  # those scripts, for the note
+
+    def __iter__(self):  # (verified, missing), as before
+        return iter((self.verified, self.missing))
+
+
+def verify(t: transform.Transform, ocr_words: list[str],
+           readable: set[str] | None = None) -> Check:
+    """Check the transform's on screen texts against what local OCR found.
+
+    A text counts as found when at least 75% of its words match OCR words,
+    allowing small spelling differences (OCR reads "CI" as "Cl" now and
+    then). Texts written in a script the OCR engine cannot read are not
+    counted either way: they are reported as unchecked, so a transform in
+    Russian or Arabic can never pass as confirmed.
+    """
+    vocab = sorted({tok for w in ocr_words for tok in _tokens(w)})
     vocab_set = set(vocab)
-    claims = _claims(t)
-    checked, missing = 0, []
-    for claim in claims:
-        toks = [tok.lower() for tok in _WORD.findall(claim) if len(tok) > 1 or tok.isdigit()]
+    readable = (readable or ALWAYS_READABLE) | {_script(c) for tok in vocab for c in tok}
+    checked, missing, unreadable, scripts = 0, [], [], set()
+    for claim in _claims(t):
+        toks = _tokens(claim)
         if not toks:
+            continue
+        checkable = [tok for tok in toks if _script(tok[0]) in readable]
+        if not checkable:
+            unreadable.append(claim)
+            scripts.update(_script(tok[0]) for tok in toks)
             continue
         checked += 1
         hits = sum(tok in vocab_set or bool(difflib.get_close_matches(tok, vocab, n=1, cutoff=0.8))
-                   for tok in toks)
-        if hits / len(toks) < 0.75:
+                   for tok in checkable)
+        if hits / len(checkable) < 0.75:
             missing.append(claim)
-    if not checked:
-        return None, []
-    return (checked - len(missing)) / checked, missing
+    ratio = (checked - len(missing)) / checked if checked else None
+    return Check(ratio, missing, unreadable, sorted(scripts))
 
 
 def resolve_engine(engine: str | None = None) -> str:
@@ -281,12 +330,15 @@ def _from_transform(t: transform.Transform, img: Image.Image, source: str, orig_
     as_code = t.kind in ("code", "terminal", "chart", "diagram", "ui", "table")
     text = _normalize(t.content, "code" if as_code else "text")
     text_tok = tokens.text_tokens(text)
-    verified, missing = None, []
+    check = None
     if ocr.available():
-        res = ocr.run(img, lang=lang, engine=ocr_engine)
-        verified, missing = verify(t, [w.text for w in res.words])
+        engine = ocr.pick_engine(ocr_engine, lang)
+        res = ocr.run(img, lang=lang, engine=engine)
+        readable = RAPIDOCR_SCRIPTS if engine == "rapidocr" else ALWAYS_READABLE
+        check = verify(t, [w.text for w in res.words], readable)
     else:
         notes.append("not verified: no local OCR engine is installed")
+    verified, missing = (check.verified, check.missing) if check else (None, [])
 
     if not text.strip():
         notes.append("the transform is empty")
@@ -297,6 +349,11 @@ def _from_transform(t: transform.Transform, img: Image.Image, source: str, orig_
     elif verified is not None and verified < MIN_VERIFIED:
         shown = ", ".join(repr(m) for m in missing[:3])
         notes.append(f"{len(missing)} on screen text(s) not confirmed by local OCR, e.g. {shown}")
+        verdict = "review"
+    elif check and check.unreadable:
+        names = ", ".join(sc.title() for sc in check.scripts)
+        notes.append(f"{len(check.unreadable)} on screen text(s) in a script local OCR cannot read "
+                     f"({names}) could not be checked")
         verdict = "review"
     elif t.kind == "photo":
         notes.append("a photo described in words; visual detail is lost")

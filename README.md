@@ -82,7 +82,9 @@ pip install "seivings[mcp]"
 
 For the `claude` engine, set your key: `export ANTHROPIC_API_KEY=...`.
 
-Local OCR uses RapidOCR, whose English models are bundled (about 380 MB installed, mostly numpy, OpenCV and the ONNX runtime). For other languages, install [Tesseract](https://github.com/tesseract-ocr/tesseract) with your language pack and pass `--lang spa` (or `--lang eng+spa`); Seivings then uses Tesseract automatically.
+Local OCR uses RapidOCR, whose model is bundled (about 380 MB installed, mostly numpy, OpenCV and the ONNX runtime). That model reads Latin script languages (English, Spanish, Portuguese, French, German, Italian and more, with their accents), Greek, Chinese and Japanese. It cannot read Cyrillic, Arabic, Hebrew, Devanagari, Korean or Thai, and it never outputs the Spanish opening "¡" (it has no such character), although "¿", "ñ" and accented letters come out fine.
+
+Passing `--lang` with anything other than `eng` (for example `--lang spa` or `--lang eng+rus`) switches to [Tesseract](https://github.com/tesseract-ocr/tesseract), which you install yourself with the language packs you need. Tesseract keeps the "¡" but makes more mistakes on screenshots.
 
 ## Usage
 
@@ -224,6 +226,8 @@ From [`benchmarks/bench.py`](https://github.com/Ismaelnrj/Seivings/blob/main/ben
 - The local engine reads words and the state of common checkboxes, radio buttons and switches, but not placeholders, colors or charts. Unusual control styles may be left unmarked.
 - Scanned PDF pages are transformed; PDF pages with a text layer use that text, so their pictures are not described yet.
 - Images embedded inside .docx files are not converted yet.
+- The local engine drops the Spanish "¡" (`¡Hola!` comes out as `Hola!`); see Install for the scripts it reads.
+- The fact check of the `claude` engine can only confirm text in scripts the local OCR reads. Text in other scripts (Russian, Arabic and so on) is reported as unchecked and the verdict becomes `review`.
 
 ## Privacy, safety and support
 

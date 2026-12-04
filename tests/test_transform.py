@@ -150,3 +150,29 @@ def test_live_settings_transform():
     assert res.engine.startswith("claude")
     assert "Email alerts" in res.text
     assert res.text_tokens < res.original_tokens
+
+
+def _t(content, kind="ui"):
+    return transform.Transform(kind=kind, language="", content=content, lost="", model="x",
+                               input_tokens=1, output_tokens=1)
+
+
+@needs_local_ocr
+def test_text_in_an_unreadable_script_is_never_passed_as_verified():
+    # Regression: the fact check only read A to Z, so a transform in Russian
+    # had nothing to check and could come out as use_text, confirmed by nothing.
+    russian = 'card "Настройки уведомлений"\n  toggle "Оповещения по почте" [on]\n  button "Сохранить"'
+    client, _ = fake_client(reply=reply(russian))
+    res = convert(FIXTURES / "settings.png", engine="claude", client=client)
+    assert res.verdict == "review"
+    assert any("Cyrillic" in note and "could not be checked" in note for note in res.notes)
+
+
+def test_fact_check_reads_every_alphabet():
+    check = core.verify(_t('label "Configuración"\nlabel "Señor Muñoz"'), ["Configuración", "Señor", "Muñoz"])
+    assert check.verified == 1.0
+    assert core.verify(_t('button "設定を保存"'), ["設定を保存"], core.RAPIDOCR_SCRIPTS).verified == 1.0
+    assert core.verify(_t('button "設定を保存"'), ["別の文字"], core.RAPIDOCR_SCRIPTS).missing == ["設定を保存"]
+    # Invented Latin text is never excused as "unreadable".
+    check = core.verify(_t('button "Delete account"'), [])
+    assert check.missing == ["Delete account"] and not check.unreadable

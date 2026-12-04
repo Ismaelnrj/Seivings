@@ -283,3 +283,16 @@ def test_same_row_reads_left_to_right():
         d.text((x, y), word, font=font, fill=(20, 20, 20))
     text = " ".join(convert_image(img, engine="local").text.split())
     assert text == "GitHub GitLab Google"
+
+
+def test_languages_rapidocr_covers_stay_on_rapidocr(monkeypatch):
+    monkeypatch.delenv("SEIVINGS_OCR", raising=False)
+    monkeypatch.setattr(ocr, "rapidocr_available", lambda: True)
+    assert ocr.pick_engine(None, "spa") == "rapidocr"
+    assert ocr.pick_engine(None, "eng+deu") == "rapidocr"
+    assert ocr.pick_engine(None, "rus") == "tesseract"      # no Cyrillic in the model
+    assert ocr.pick_engine(None, "eng+rus") == "tesseract"  # every language must be covered
+    assert ocr.pick_engine(None, "vie") == "tesseract"      # tone marks missing
+    assert ocr.pick_engine("tesseract", "spa") == "tesseract"  # explicit choice wins (keeps "¡")
+    monkeypatch.setattr(ocr, "rapidocr_available", lambda: False)
+    assert ocr.pick_engine(None, "spa") == "tesseract"

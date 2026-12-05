@@ -9,21 +9,30 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.13"]
+        include:
+          - { os: ubuntu-latest, python: "3.10" }
+          - { os: ubuntu-latest, python: "3.13" }
+          # Users install on their own machines: check the default local
+          # engine, the plugin hook and the command line there too. Without
+          # Tesseract and the DejaVu test fonts, the tests that need them skip.
+          - { os: windows-latest, python: "3.13" }
+          - { os: macos-latest, python: "3.13" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
       - name: Install Tesseract and test fonts
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y tesseract-ocr fonts-dejavu-core
       - name: Install Seivings
         run: pip install -e ".[dev,mcp]"
       - name: Test
-        run: pytest -q
+        run: pytest -q -rs
       - name: Benchmark
+        if: runner.os == 'Linux'
         run: python benchmarks/bench.py

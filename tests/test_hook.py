@@ -1,6 +1,7 @@
 """The Claude Code hook: redirect image reads to Seivings text only when safe."""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -147,3 +148,16 @@ def test_user_settings_and_unreadable_settings(project, monkeypatch, tmp_path_fa
     assert hook.decide(event(project, project / "chat.png", session="s2")) is None  # fail closed
     (config / "settings.json").write_text("{}")
     assert hook.decide(event(project, project / "chat.png", session="s3")) is not None
+
+
+def test_non_ascii_project_path_with_a_windows_code_page(tmp_path, monkeypatch):
+    # Regression: the hook read stdin in the system encoding, so on Windows a
+    # project under C:\Users\Begoña was mangled and the image skipped.
+    project = tmp_path / "proyecto_año"
+    project.mkdir()
+    shutil.copy(FIXTURES / "chat.png", project / "captura.png")
+    payload = json.dumps(event(project, project / "captura.png"), ensure_ascii=False).encode("utf-8")
+    env = dict(os.environ, PYTHONIOENCODING="cp1252")
+    out = subprocess.run([sys.executable, "-m", "seivings.hook"], input=payload, capture_output=True, env=env)
+    assert out.returncode == 0
+    assert json.loads(out.stdout)["hookSpecificOutput"]["updatedInput"]["file_path"].endswith(".txt")

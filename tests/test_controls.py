@@ -7,7 +7,7 @@ import pytest
 
 from seivings import controls, convert, ocr
 
-from render import MONO, SANS, render
+from render import ARIAL, MONO, SANS, render
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -71,7 +71,10 @@ Of course it works."""
 def test_letters_o_and_zero_are_not_radio_buttons(font, size, dark):
     img = render(PROSE, SANS if font == "sans" else MONO, size, dark=dark)
     res = ocr.run(img)
-    assert controls.annotate(img, res) == 0
+    words = [(w.text, w.left, w.top, w.width, w.height) for w in res.words]
+    found = controls.detect(img, ocr._group_lines(res.words))
+    marks = [(c.kind, c.on, c.box, c.label.text, getattr(c.misread, "text", None)) for c in found]
+    assert controls.annotate(img, res) == 0, f"font {Path(SANS if font == 'sans' else MONO).name}: {marks} words {words}"
 
 
 def _font(size=16):
@@ -79,19 +82,25 @@ def _font(size=16):
     return ImageFont.truetype(SANS, size)
 
 
-def test_switch_in_another_column_is_not_claimed():
+@pytest.mark.parametrize("face", ["sans", "arial"])
+def test_switch_in_another_column_is_not_claimed(face):
     # Regression: a switch in a right column was attached to a left heading.
-    from PIL import Image, ImageDraw
+    # With Arial, OCR also reads the switch's knob as a letter ("O" or "C").
+    from PIL import Image, ImageDraw, ImageFont
+    if face == "arial" and ARIAL is None:
+        pytest.skip("Arial or Liberation Sans not installed")
+    font = _font() if face == "sans" else ImageFont.truetype(ARIAL, 16)
     img = Image.new("RGB", (900, 120), "white")
     d = ImageDraw.Draw(img)
-    d.text((20, 40), "Account", font=_font(), fill=(20, 20, 20))
-    d.text((420, 44), "Email alerts", font=_font(), fill=(20, 20, 20))
+    d.text((20, 40), "Account", font=font, fill=(20, 20, 20))
+    d.text((420, 44), "Email alerts", font=font, fill=(20, 20, 20))
     d.rounded_rectangle((800, 42, 840, 64), radius=11, fill=(34, 197, 94))
     d.ellipse((820, 44, 838, 62), fill="white")
     res = ocr.run(img)
     controls.annotate(img, res)
     text = " ".join(ocr.to_text(res).split())
     assert "Email alerts [on]" in text and "Account [" not in text
+    assert text.endswith("[on]")  # the knob misread as a letter is dropped
 
 
 def test_transparent_png():
@@ -108,3 +117,26 @@ def test_transparent_png():
     controls.annotate(img, res)
     text = " ".join(ocr.to_text(res).split())
     assert "[ ] Transparent checkbox" in text and "[x] Checked on transparency" in text
+
+
+def test_misread_controls_mid_sentence_are_letters():
+    # Regression from Windows: with Consolas, whose zero has a slash, every
+    # "0" in "Is it 0 or O?" and "0 errors, 0 warnings" became a ticked box.
+    # Word boxes exactly as RapidOCR returned them there.
+    from seivings.ocr import Word
+
+    def line(*words):
+        return [Word(t, left, 47, width, 14, 99.0, 0, 0, 0) for t, left, width in words]
+
+    sentence = line(("o", 16, 6), ("Canada", 27, 37), ("and", 69, 19), ("o", 92, 7), ("Fortuna", 106, 42),
+                    ("are", 153, 19), ("songs.", 176, 38), ("0", 218, 7), ("errors,", 230, 44),
+                    ("0", 279, 7), ("warnings,", 291, 56))
+    misread = [m.text for _, m, _ in controls._anchors(sentence, 14) if m is not None]
+    assert "0" not in misread  # letters "o" go on to the color check ("O Canada")
+    # Misread controls still count, spaced widely or tightly ("Size: O S O M").
+    group = line(("O", 16, 9), ("Free", 30, 30), ("O", 120, 9), ("Pro", 134, 22))
+    assert [m.text for _, m, _ in controls._anchors(group, 14) if m is not None] == ["O", "O"]
+    tight = line(("Size:", 16, 30), ("O", 50, 9), ("S", 62, 8), ("O", 74, 9), ("M", 86, 10))
+    assert [m.text for _, m, _ in controls._anchors(tight, 14) if m is not None] == ["O", "O"]
+    # A zero that starts a line or follows a wide gap may still be a control.
+    assert [m.text for _, m, _ in controls._anchors(line(("0", 16, 9), ("Small", 30, 30)), 14)] == ["0"]

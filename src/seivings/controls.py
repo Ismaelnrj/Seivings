@@ -282,13 +282,19 @@ def _anchors(line, h):
         nxt = line[j + 1] if j + 1 < len(line) else None
         after = line[j + 2] if j + 2 < len(line) else None
         bound = prev.right + 1 if prev else None
+        wide = prev is None or w.left - prev.right > 1.0 * h
+        # A zero inside a sentence ("0 errors, 0 warnings") is a number. It
+        # needs this rule because code fonts such as Consolas put a slash or
+        # dot inside it, which passes for a ticked box; a letter O is left to
+        # the color check. Tightly spaced radios ("Size: O S O M") stay found.
+        number = w.text == "0" and not wide
         # If the next word is itself a misread control ("： O S"), it pairs
         # with the word after it, and this one is ordinary punctuation.
-        if _glyph(w, nxt, h) and not (nxt is not None and _glyph(nxt, after, h)):
+        if not number and _glyph(w, nxt, h) and not (nxt is not None and _glyph(nxt, after, h)):
             out.append((nxt, w, bound))
             j += 2
             continue
-        if prev is None or w.left - prev.right > 1.0 * h:
+        if wide:
             out.append((w, None, bound))
         j += 1
     return out
@@ -322,19 +328,26 @@ def _left_controls(arr, text_mask, i, line, h, cy):
 def _right_control(arr, text_mask, words, i, line, h, cy):
     """A switch after the line's text. The search stops at the next word on
     the same row: a switch beyond other text belongs to that text."""
-    last = line[-1]
+    last, misread = line[-1], None
     row_top = min(w.top for w in line)
     row_bottom = max(w.top + w.height for w in line)
     stop = min((w.left for w in words if w.left > last.right and row_top <= w.center_y <= row_bottom),
                default=arr.shape[1])
+    # OCR can read a switch's knob as one letter ("O", "C") after a wide gap.
+    # Look under that letter too; it is dropped only if a switch is there.
+    if len(line) >= 2 and len(last.text) == 1 and last.left - line[-2].right > 1.0 * h:
+        last, misread = line[-2], last
+    unmasked = [] if misread is None else [(misread.left, misread.top, misread.right, misread.top + misread.height)]
     box = (last.right + 1, cy - 1.6 * h, stop, cy + 1.6 * h)
-    bg, boxes = _components(arr, box, text_mask, [], h, last.right)
+    bg, boxes = _components(arr, box, text_mask, unmasked, h, last.right)
     for cbox in boxes[:3]:
         if abs((cbox[1] + cbox[3]) / 2 - cy) > 0.8 * h:
             continue
+        if misread is not None and not (cbox[0] <= misread.left + misread.width / 2 <= cbox[2]):
+            continue  # the letter is real text, not this switch's knob
         kind_on = _classify(arr, cbox, bg, h)
         if kind_on and kind_on[0] == "toggle":
-            return Control("toggle", kind_on[1], cbox, i, last)
+            return Control("toggle", kind_on[1], cbox, i, last, misread)
     return None
 
 

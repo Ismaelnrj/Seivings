@@ -132,16 +132,12 @@ print(result.content_kind, result.verdict, result.saved_pct, result.transform_co
 When Claude reads a screenshot or image in your project, it gets the Seivings text instead, with no action from you.
 
 ```bash
-pipx install seivings          # puts the seivings-hook command on your PATH
+pipx install seivings                              # puts seivings-hook on your PATH
+claude plugin marketplace add Ismaelnrj/Seivings
+claude plugin install seivings@seivings
 ```
 
-Then, in Claude Code:
-
-```text
-/plugin install seivings --marketplace Ismaelnrj/Seivings
-```
-
-On older Claude Code versions: `claude plugin marketplace add Ismaelnrj/Seivings`, then `claude plugin install seivings@seivings`.
+Then restart Claude Code. On Windows, if `pipx` is missing: `py -m pip install --user pipx`, then `py -m pipx ensurepath`, then open a new terminal. Tests run on Linux, macOS and Windows.
 
 How it behaves:
 

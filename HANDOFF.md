@@ -12,10 +12,10 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 
 | Item | State |
 |---|---|
-| PyPI | `0.1.0`, `0.2.0` and `0.2.1` published through trusted publishing (`.github/workflows/release.yml`, environment `pypi`); 0.2.1 checked with a clean install |
-| `main` | `9589cf5`, version 0.2.1 (pull requests #1, #2, #3, #4 merged) |
-| Working branch | `ccr-3689a9dc-k0oyq3`: version **0.2.2** (plugin and photo fixes), pushed, **not merged yet** |
-| Tests | 81 pass, 1 skipped (the live API test, opt in with `SEIVINGS_LIVE=1`) |
+| PyPI | `0.1.0` to `0.2.2` published through trusted publishing (`.github/workflows/release.yml`, environment `pypi`); 0.2.2 checked with a clean install |
+| `main` | `1e4cab2`, version 0.2.2 (pull requests #1 to #5 merged) |
+| Working branch | `ccr-3689a9dc-k0oyq3`: version **0.2.3** (Windows fixes), CI green on Linux, macOS and Windows, **not merged yet** |
+| Tests | 85 pass, 1 skipped here (live API test, opt in with `SEIVINGS_LIVE=1`); CI runs Ubuntu (3.10, 3.13), Windows and macOS (3.13) |
 | Local engine (default) | RapidOCR: 1.5% of words missed on real UI screenshots (Tesseract 9.1%); reads checkbox, radio and switch state (97% on 90 controls, 0 false marks on 34 traps) |
 | Claude engine | **Experimental, opt in** (`--engine claude`). Tested only with a simulated API; **never run against the live API** |
 | Claude Code plugin | **Works in real Claude Code 2.1.337** (headless runs, default and auto mode): settings.png cost 1,308 tokens as an image, 312 through the 0.2.2 hook (76% less), same correct answer. `/seivings:paste` still untested (needs a real clipboard) |
@@ -47,6 +47,8 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 
 - 0.2.2 (branch): the hook leaves images that a Read deny or ask rule might cover alone (an ask rule was skipped before); approves the read of its own text file; keys repeated reads by content; full version in cache names; one line note (630 to 312 tokens on settings.png). Phone photos turned upright by their EXIF tag; sideways text without one gets `review`.
 
+- 0.2.3 (branch): the hook reads Claude Code's JSON as UTF-8 (on Windows a path with an accent was mangled and the image skipped); piped output is UTF-8 (on Windows `/seivings:paste` garbled Spanish); rule matching accepts Windows path forms. Controls: a switch whose knob OCR reads as a letter is found (Arial); a zero inside a sentence is never a ticked box (Consolas slashed zero). README install commands fixed (the old one used an option that does not exist).
+
 ## 05 What failed + why
 
 Wrong assumptions, ruled out with evidence. Do not retry them.
@@ -72,15 +74,18 @@ Wrong assumptions, ruled out with evidence. Do not retry them.
 | A redirecting hook slips past Read deny rules | In 2.1.337 deny rules were checked before the hook; ask rules were not, and the old hook skipped them |
 | A hook's `updatedInput` alone is enough | In auto mode Claude Code can deny a changed call unless the hook also returns `permissionDecision: allow` |
 | A Claude API key can be saved as a network secret | Network secrets never apply to api.anthropic.com; only an environment variable works, and only new sessions see it |
+| Tests on Linux predict Windows | Windows fonts (Arial, Consolas) broke two control tests and its code page broke the hook and piped output; only a Windows CI run showed it |
+| Every misread control needs a wide gap before it | Lost two tightly spaced radio groups ("Size: (*) S ( ) M"); only the digit zero needs the rule |
+| The README's `/plugin install ... --marketplace` line works | No such option; verified commands are `claude plugin marketplace add Ismaelnrj/Seivings` and `claude plugin install seivings@seivings` |
 | The test images cover photos | None had an EXIF rotation tag, so sideways phone photos came out as nonsense with `use_text` |
 
 ## 06 Next step
 
 Order revised after a second look on 2026-12-05: the Claude engine is opt in, so it no longer gates sharing; a real install on Mac and Windows does, because it has never been tested.
 
-1. **Merge 0.2.2** (pull request #5) → owner publishes release `v0.2.2` → check the upload and a clean install.
-2. **Mac and Windows in CI** (this session can do it; free for public repositories): add `macos-latest` and `windows-latest` to `.github/workflows/ci.yml`; fix what fails.
-3. **Owner's own machine** (15 minutes): `pipx install seivings`, `/plugin install seivings --marketplace Ismaelnrj/Seivings`, read a screenshot inside a project, try `/seivings:paste`. The only test of a real install, including whether Claude Code finds `seivings-hook` on the PATH.
+1. **Merge 0.2.3** (owner says "merge") → owner publishes release `v0.2.3` → check the upload and a clean install.
+2. Done: Mac and Windows in CI.
+3. **Owner's own machine: Windows** (15 minutes, after the 0.2.3 release): pipx, `pipx install seivings`, the two `claude plugin` commands from the README, restart Claude Code, ask Claude to read a screenshot inside a project and say whether it got text starting with `[seivings:`, then `/seivings:paste` after copying a screenshot (Win+Shift+S). The only test of a real install, including whether Claude Code finds `seivings-hook` on the PATH.
 4. **Share it** once 2 and 3 pass, with the local engine: plugin directories, the MCP registry, one post with the measured numbers (76% on settings.png). Build a held out test set from 20 of the owner's own everyday screenshots (nothing private) before asking strangers for theirs. Rethink if fewer than 3 outside people engage within 30 days (a guess, not a measured bar).
 5. **Live check of the Claude engine**, in parallel, not a gate (owner approved, about $0.25):
    - The key cannot be a network secret, only an environment variable, and only new sessions see it. Put it in a **separate personal environment** for Seivings, not Default, so sessions on other projects cannot read it.

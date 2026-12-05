@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 FONT_DIRS = [
     "/usr/share/fonts/truetype/dejavu",
+    "/usr/share/fonts/truetype/liberation",
     "/usr/share/fonts/TTF",
     "/Library/Fonts",
     "C:/Windows/Fonts",
@@ -25,6 +26,8 @@ def find_font(names: list[str]) -> str | None:
 
 MONO = find_font(["DejaVuSansMono.ttf", "consola.ttf", "Menlo.ttc"])
 SANS = find_font(["DejaVuSans.ttf", "arial.ttf", "Arial.ttf"])
+# Arial, or Liberation Sans, which has the same letter widths: the common UI font on Windows.
+ARIAL = find_font(["arial.ttf", "Arial.ttf", "LiberationSans-Regular.ttf"])
 
 
 def render(text: str, font_path: str | None, size: int = 14, dark: bool = False,

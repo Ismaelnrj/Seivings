@@ -1,6 +1,6 @@
 # handoff.md
 
-Session handoff for Seivings. Read this first; update it at the end of every working session. Last updated: 2026-12-05.
+Session handoff for Seivings. Read this first; update it at the end of every working session. Last updated: 2026-12-05 (second session of the day).
 
 ## 01 The goal
 
@@ -12,13 +12,13 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 
 | Item | State |
 |---|---|
-| PyPI | `0.1.0` and `0.2.0` published through trusted publishing (`.github/workflows/release.yml`, environment `pypi`); `0.2.1` waits for the owner to publish release `v0.2.1` |
+| PyPI | `0.1.0`, `0.2.0` and `0.2.1` published through trusted publishing (`.github/workflows/release.yml`, environment `pypi`); 0.2.1 checked with a clean install |
 | `main` | `9589cf5`, version 0.2.1 (pull requests #1, #2, #3, #4 merged) |
-| Working branch | `ccr-3689a9dc-k0oyq3`, even with `main` apart from this file |
-| Tests | 75 pass, 1 skipped (the live API test, opt in with `SEIVINGS_LIVE=1`) |
+| Working branch | `ccr-3689a9dc-k0oyq3`: version **0.2.2** (plugin and photo fixes), pushed, **not merged yet** |
+| Tests | 81 pass, 1 skipped (the live API test, opt in with `SEIVINGS_LIVE=1`) |
 | Local engine (default) | RapidOCR: 1.5% of words missed on real UI screenshots (Tesseract 9.1%); reads checkbox, radio and switch state (97% on 90 controls, 0 false marks on 34 traps) |
 | Claude engine | **Experimental, opt in** (`--engine claude`). Tested only with a simulated API; **never run against the live API** |
-| Claude Code plugin and `/seivings:paste` | Pass `claude plugin validate`; **never run inside a real Claude Code session** |
+| Claude Code plugin | **Works in real Claude Code 2.1.337** (headless runs, default and auto mode): settings.png cost 1,308 tokens as an image, 312 through the 0.2.2 hook (76% less), same correct answer. `/seivings:paste` still untested (needs a real clipboard) |
 | Usage | 0 GitHub stars; real downloads unknown (pypistats.org is not reachable from this session) |
 
 ## 03 Active files
@@ -43,7 +43,9 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 - Claude Code plugin (Read hook) and marketplace; `/seivings:paste` for clipboard screenshots.
 - 0.2.0: checkbox, radio and switch detection; security policy, bug form, privacy notes; code, security and cleanup reviews applied.
 - Audit fixes: sidebar text no longer lands between a label and its value; Claude engine opt in; slivers no longer take 36 s; absolute README links.
-- 0.2.1 (pull request #4, merged; not on PyPI yet): fact check reads every alphabet and flags unreadable scripts; covered languages (`spa`, `fra`, `deu`, `pol` and 16 more) stay on RapidOCR; README states exact language coverage and the missing "¡".
+- 0.2.1 (pull request #4, on PyPI): fact check reads every alphabet and flags unreadable scripts; covered languages (`spa`, `fra`, `deu`, `pol` and 16 more) stay on RapidOCR; README states exact language coverage and the missing "¡".
+
+- 0.2.2 (branch): the hook leaves images that a Read deny or ask rule might cover alone (an ask rule was skipped before); approves the read of its own text file; keys repeated reads by content; full version in cache names; one line note (630 to 312 tokens on settings.png). Phone photos turned upright by their EXIF tag; sideways text without one gets `review`.
 
 ## 05 What failed + why
 
@@ -66,12 +68,21 @@ Wrong assumptions, ruled out with evidence. Do not retry them.
 | A waitlist tests willingness to pay | Only money does: pre orders or paid pilots |
 | RapidOCR's bundled model is English only | It reads Latin languages with accents, Greek, Chinese and Japanese; not Cyrillic, Arabic, Hebrew, Devanagari, Korean or Thai; it has no "¡" |
 | Tesseract is better for Spanish | On UI screenshots 90.7% against 100% for RapidOCR; Tesseract only wins on "¡" |
+| The plugin saves what the command line reports (92%) | In real Claude Code the old hook saved 52%: its own note and Claude Code's line numbers cost tokens. Measure end to end, per API call |
+| A redirecting hook slips past Read deny rules | In 2.1.337 deny rules were checked before the hook; ask rules were not, and the old hook skipped them |
+| A hook's `updatedInput` alone is enough | In auto mode Claude Code can deny a changed call unless the hook also returns `permissionDecision: allow` |
+| A Claude API key can be saved as a network secret | Network secrets never apply to api.anthropic.com; only an environment variable works, and only new sessions see it |
+| The test images cover photos | None had an EXIF rotation tag, so sideways phone photos came out as nonsense with `use_text` |
 
 ## 06 Next step
 
-1. **Owner publishes release `v0.2.1`** (tag `v0.2.1`, target `main`) → watch `release.yml`, then check a clean `pip install -U seivings` converts the fixtures as the tests expect.
-2. **Owner tries the plugin** on a real machine: `pipx install seivings`, then `/plugin install seivings --marketplace Ismaelnrj/Seivings`; read a screenshot inside a project; try `/seivings:paste`.
-3. **Live check of the Claude engine** when the owner provides an API key through the secure credential form: one call, then `python benchmarks/whole_picture.py --run` (about $0.15). Keep it if it answers at least 9 of 10 visual questions with at most 20% of the image's tokens.
-4. **Free local improvements**: gray placeholder text in empty fields, phone status bar noise, dashboard card reading order, Mac and Windows CI runs.
+1. **Owner says "merge"** → open a pull request for 0.2.2, merge once CI passes → owner publishes release `v0.2.2` → check the upload and a clean install.
+2. **Live check of the Claude engine** (owner approved it, about $0.20). The key cannot be a network secret (see 05), so: the owner creates a key in a Claude Console workspace with a small spend limit, adds `ANTHROPIC_API_KEY` as an environment variable in the cloud environment's settings, and starts a **new** session on this repository. That session runs, from the repository root:
+   - `SEIVINGS_LIVE=1 pytest -q tests/test_transform.py -k live` (one call)
+   - `python benchmarks/whole_picture.py --run` (about $0.15)
+   - Keep the engine if it answers at least 9 of 10 visual questions with at most 20% of the image's tokens; otherwise it stays experimental or is cut. Then the owner deletes the variable and revokes the key.
+3. **`/seivings:paste`** on the owner's machine (10 minutes): it needs a real clipboard.
+4. **Put it in front of people** once 1 and 2 pass: plugin directories, the MCP registry, one post with the measured numbers. Collect 20 real screenshots (with permission) as a held out test set. Stop and rethink if fewer than 3 outside people engage within 30 days.
+5. **Free local improvements**, driven by real screenshots: gray placeholder text in empty fields, phone status bar noise, dashboard card reading order, Mac and Windows CI runs.
 
-Parked (decide later): restoring "¡" (proposal reviewed: 1 to 2 days, weak at 14 px text); hosted service and other money ideas (test with pre orders first); shrinking images that cannot become text.
+Parked (decide later): restoring "¡" (proposal reviewed: 1 to 2 days, weak at 14 px text); turning sideways text upright automatically (two extra OCR runs, only when the check fires); a repeatable `claude plugin eval` suite from the headless runs in this session; hosted service and other money ideas (test with pre orders first); shrinking images that cannot become text.

@@ -1,0 +1,21 @@
+# Seivings: notes for Claude
+
+Read `HANDOFF.md` first: goal, current state, what already failed and why, and the next step. Update it before ending a working session.
+
+## Working rules
+
+- **Measure before claiming.** Every number in the README comes from a run you can repeat (`benchmarks/bench.py`, tests, fixtures). Label synthetic results as synthetic and report first sight scores before tuning.
+- **Prefer silence to guessing.** Heuristics that add information (control marks, verdicts) need a zero false marks test with lookalike traps.
+- **Never call the paid API by accident.** Tests use a fake client; `benchmarks/whole_picture.py` only calls the API with `--run` and the owner's approval.
+- **Behavior changes need proof.** Snapshot outputs on all test images before a refactor and confirm they are identical after, unless the change is intended.
+- **Writing style.** No em dashes or en dashes in docs, comments or messages.
+- **Releases.** The owner publishes GitHub releases; this session cannot. Bump the version in `pyproject.toml`, `src/seivings/__init__.py` and `plugin/.claude-plugin/plugin.json` together.
+
+## Commands
+
+```bash
+python -m venv .venv && . .venv/bin/activate && pip install -e ".[dev,mcp]"
+pytest -q                          # 75 pass, 1 skipped (live API, opt in)
+python benchmarks/bench.py         # must match the table in README.md
+claude plugin validate plugin      # plugin and marketplace manifests
+```

@@ -82,7 +82,11 @@ pip install "seivings[mcp]"
 
 For the `claude` engine, set your key: `export ANTHROPIC_API_KEY=...`.
 
-Local OCR uses RapidOCR, whose English models are bundled (about 380 MB installed, mostly numpy, OpenCV and the ONNX runtime). For other languages, install [Tesseract](https://github.com/tesseract-ocr/tesseract) with your language pack and pass `--lang spa` (or `--lang eng+spa`); Seivings then uses Tesseract automatically.
+Local OCR uses RapidOCR, whose model is bundled (about 380 MB installed, mostly numpy, OpenCV and the ONNX runtime). That model reads Latin script languages (English, Spanish, Portuguese, French, German, Italian and more, with their accents), Greek, Chinese and Japanese. It cannot read Cyrillic, Arabic, Hebrew, Devanagari, Korean or Thai, and it never outputs the Spanish opening "¡" (it has no such character), although "¿", "ñ" and accented letters come out fine.
+
+`--lang` takes Tesseract language codes, joined with `+` for mixed text. For languages the bundled model covers (`eng`, `spa`, `por`, `fra`, `deu`, `ita`, `cat`, `nld`, `dan`, `swe`, `nor`, `fin`, `pol`, `ces`, `tur`, `ron`, `hun`, `chi_sim`, `chi_tra`, `jpn`), Seivings keeps RapidOCR. Any other language (for example `rus`, `ara`, `vie`, `ell`) switches to [Tesseract](https://github.com/tesseract-ocr/tesseract), which you install yourself with the language packs you need.
+
+On UI screenshots (synthetic browser renders), RapidOCR read 100% of words in English, Spanish, German, Polish and French, against 90.7% to 97.8% for Tesseract. For Spanish text where the exact "¡" matters, use `--ocr tesseract --lang spa`, which keeps it at the cost of more word errors.
 
 ## Usage
 
@@ -224,6 +228,8 @@ From [`benchmarks/bench.py`](https://github.com/Ismaelnrj/Seivings/blob/main/ben
 - The local engine reads words and the state of common checkboxes, radio buttons and switches, but not placeholders, colors or charts. Unusual control styles may be left unmarked.
 - Scanned PDF pages are transformed; PDF pages with a text layer use that text, so their pictures are not described yet.
 - Images embedded inside .docx files are not converted yet.
+- The local engine drops the Spanish "¡" (`¡Hola!` comes out as `Hola!`); see Install for the scripts it reads.
+- The fact check of the `claude` engine can only confirm text in scripts the local OCR reads. Text in other scripts (Russian, Arabic and so on) is reported as unchecked and the verdict becomes `review`.
 
 ## Privacy, safety and support
 

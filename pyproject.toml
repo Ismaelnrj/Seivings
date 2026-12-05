@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "seivings"
-version = "0.2.0"
+version = "0.2.1"
 description = "Transform screenshots, scans, PDFs and documents into compact text or code that keeps the whole picture, so LLMs spend fewer tokens."
 readme = "README.md"
 requires-python = ">=3.10"

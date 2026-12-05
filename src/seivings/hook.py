@@ -100,8 +100,15 @@ def _rule_covers(rule: str, path: Path, bases: list[Path]) -> bool:
     else:
         rel = pattern.removeprefix("./")
         candidates = [f"{b.as_posix()}/{rel}" for b in bases] + [f"{b.as_posix()}/**/{rel}" for b in bases]
-    targets = {path.absolute().as_posix(), path.resolve().as_posix()}
-    return any(fnmatch.fnmatchcase(t, c) or fnmatch.fnmatchcase(t, c + "/*")
+    targets = set()
+    for p in (path.absolute(), path.resolve()):
+        t = p.as_posix()
+        targets.add(t)
+        if t[1:2] == ":":  # Windows: C:/x may also be written /C:/x or /c/x
+            targets |= {"/" + t, "/" + t[0].lower() + t[2:], "/" + t[0].upper() + t[2:]}
+    # fnmatch (not fnmatchcase) ignores case and slash direction on Windows,
+    # where paths do too.
+    return any(fnmatch.fnmatch(t, c) or fnmatch.fnmatch(t, c + "/*")
                for t in targets for c in candidates)
 
 
@@ -130,7 +137,7 @@ def _seen(workdir: Path, session: str, key: str) -> bool:
     """Record that this session got text for `key`; True if it already had."""
     state = workdir / "redirected.json"
     try:
-        data = json.loads(state.read_text())
+        data = json.loads(state.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         data = {}
     keys = data.setdefault(session or "unknown", [])
@@ -139,7 +146,7 @@ def _seen(workdir: Path, session: str, key: str) -> bool:
     keys.append(key)
     data = dict(list(data.items())[-50:])  # keep the last 50 sessions
     fd, tmp = tempfile.mkstemp(dir=workdir)
-    with os.fdopen(fd, "w") as fh:
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(data, fh)
     os.replace(tmp, state)
     return False
@@ -199,12 +206,12 @@ def decide(event: dict) -> dict | None:
     stem = f"{digest}-{engine}-{model}-{__version__}"
     out_txt, out_meta = workdir / f"{stem}.txt", workdir / f"{stem}.json"
     if out_meta.exists() and out_txt.exists():
-        meta = json.loads(out_meta.read_text())
+        meta = json.loads(out_meta.read_text(encoding="utf-8"))
     else:
         res = core.convert(path, engine=engine)
         meta = {"verdict": res.verdict, "saved_pct": res.saved_pct}
         out_txt.write_text(_render(res, path) if res.verdict == "use_text" else "", encoding="utf-8")
-        out_meta.write_text(json.dumps(meta))
+        out_meta.write_text(json.dumps(meta), encoding="utf-8")
     if meta["verdict"] != "use_text":
         return None
 
@@ -226,7 +233,9 @@ def decide(event: dict) -> dict | None:
 
 def main() -> int:
     try:
-        event = json.load(sys.stdin)
+        # Claude Code sends UTF-8. Windows would decode stdin with its ANSI code
+        # page, which mangles a path like C:\Users\Begoña and skips the image.
+        event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
         out = decide(event)
     except Exception as exc:  # never block a read because of Seivings
         print(f"seivings hook skipped: {exc}", file=sys.stderr)

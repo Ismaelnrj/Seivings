@@ -322,3 +322,17 @@ def test_sideways_text_is_never_passed(turn):
     res = convert_image(img)
     assert res.verdict == "review"
     assert any("sideways" in note for note in res.notes)
+
+
+def test_piped_output_is_utf8_with_a_windows_code_page(tmp_path):
+    # Regression: on Windows, output piped to Claude Code (/seivings:paste)
+    # used the ANSI code page, so "¿" reached Claude as an invalid byte.
+    import os
+    import subprocess
+    import sys
+
+    doc = make_docx(tmp_path / "es.docx", ["¿Configuración?", "Señor Muñoz, 日本語"], [])
+    env = dict(os.environ, PYTHONIOENCODING="cp1252")
+    out = subprocess.run([sys.executable, "-m", "seivings", "-q", str(doc)], capture_output=True, env=env)
+    assert out.returncode == 0
+    assert out.stdout.decode("utf-8").splitlines()[:2] == ["¿Configuración?", "Señor Muñoz, 日本語"]

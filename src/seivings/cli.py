@@ -102,8 +102,11 @@ def _fence(text: str, lang: str | None) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
-        try:  # never crash on characters a Windows console cannot show
-            stream.reconfigure(errors="replace")
+        # Always UTF-8: on Windows, output piped to another program (such as
+        # Claude Code running /seivings:paste) would otherwise use the ANSI
+        # code page and garble "¿Configuración?". Never crash on a character.
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
             pass
     try:

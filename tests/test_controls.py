@@ -7,7 +7,7 @@ import pytest
 
 from seivings import controls, convert, ocr
 
-from render import MONO, SANS, render
+from render import ARIAL, MONO, SANS, render
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -71,7 +71,10 @@ Of course it works."""
 def test_letters_o_and_zero_are_not_radio_buttons(font, size, dark):
     img = render(PROSE, SANS if font == "sans" else MONO, size, dark=dark)
     res = ocr.run(img)
-    assert controls.annotate(img, res) == 0
+    words = [(w.text, w.left, w.top, w.width, w.height) for w in res.words]
+    found = controls.detect(img, ocr._group_lines(res.words))
+    marks = [(c.kind, c.on, c.box, c.label.text, getattr(c.misread, "text", None)) for c in found]
+    assert controls.annotate(img, res) == 0, f"font {Path(SANS if font == 'sans' else MONO).name}: {marks} words {words}"
 
 
 def _font(size=16):
@@ -79,19 +82,25 @@ def _font(size=16):
     return ImageFont.truetype(SANS, size)
 
 
-def test_switch_in_another_column_is_not_claimed():
+@pytest.mark.parametrize("face", ["sans", "arial"])
+def test_switch_in_another_column_is_not_claimed(face):
     # Regression: a switch in a right column was attached to a left heading.
-    from PIL import Image, ImageDraw
+    # With Arial, OCR also reads the switch's knob as a letter ("O" or "C").
+    from PIL import Image, ImageDraw, ImageFont
+    if face == "arial" and ARIAL is None:
+        pytest.skip("Arial or Liberation Sans not installed")
+    font = _font() if face == "sans" else ImageFont.truetype(ARIAL, 16)
     img = Image.new("RGB", (900, 120), "white")
     d = ImageDraw.Draw(img)
-    d.text((20, 40), "Account", font=_font(), fill=(20, 20, 20))
-    d.text((420, 44), "Email alerts", font=_font(), fill=(20, 20, 20))
+    d.text((20, 40), "Account", font=font, fill=(20, 20, 20))
+    d.text((420, 44), "Email alerts", font=font, fill=(20, 20, 20))
     d.rounded_rectangle((800, 42, 840, 64), radius=11, fill=(34, 197, 94))
     d.ellipse((820, 44, 838, 62), fill="white")
     res = ocr.run(img)
     controls.annotate(img, res)
     text = " ".join(ocr.to_text(res).split())
     assert "Email alerts [on]" in text and "Account [" not in text
+    assert text.endswith("[on]")  # the knob misread as a letter is dropped
 
 
 def test_transparent_png():

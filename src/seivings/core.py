@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from . import controls, ocr, tokens, transform
 
@@ -47,6 +47,10 @@ MIN_CONFIDENCE = 70.0
 MAX_GRAPHICS = 0.08
 # Share of on screen texts in a transform that local OCR must confirm.
 MIN_VERIFIED = 0.85
+# Share of words (three or more characters) taller than they are wide above
+# which the text is sideways. Measured with RapidOCR: 68 upright images 0.14
+# or less, 10 screenshots turned 90 degrees either way 0.67 or more.
+MAX_SIDEWAYS = 0.5
 
 
 @dataclass
@@ -136,6 +140,15 @@ def _verdict(text: str, text_tok: int, original_tok: int | None,
                      "local OCR cannot carry them (the Claude engine can)")
         verdict = "review"
     return verdict
+
+
+def _sideways(words: list) -> bool:
+    """Whether the text runs vertically, as on a page turned 90 degrees. OCR
+    then reads it as confident nonsense, so the verdict must not pass it."""
+    long = [w for w in words if len(w.text) >= 3]
+    if len(long) < 5:
+        return False
+    return sum(w.height > w.width for w in long) / len(long) > MAX_SIDEWAYS
 
 
 def _graphics_fraction(img: Image.Image, words: list, width: int = 640, cell: int = 16) -> float:
@@ -311,6 +324,9 @@ def convert_image(img: Image.Image, source: str = "<image>", mode: str = "auto",
                   model: str | None = None, effort: str | None = transform.DEFAULT_EFFORT,
                   ocr_engine: str | None = None, client=None) -> Result:
     """Convert one image. See the module docstring for the engines."""
+    # Phone photos often store pixels sideways plus an EXIF tag saying how to
+    # turn them; both engines need the image the way a person sees it.
+    img = ImageOps.exif_transpose(img)
     orig_tok = tokens.image_tokens(img.width, img.height, tier)
     notes: list[str] = []
     if resolve_engine(engine) == "claude":
@@ -378,6 +394,10 @@ def _from_local(img: Image.Image, source: str, mode: str, lang: str, orig_tok: i
     if marked:
         notes.append(f"read the state of {marked} checkbox(es), radio button(s) or switch(es)")
     verdict = _verdict(text, text_tok, orig_tok, res.confidence, graphics, notes)
+    if verdict == "use_text" and _sideways(res.words):
+        notes.append("the text looks turned sideways, so it was probably misread; "
+                     "rotate the image upright and convert it again")
+        verdict = "review"
     return Result(source=source, kind="image", mode=used_mode, text=text,
                   text_tokens=text_tok, original_tokens=orig_tok,
                   confidence=round(res.confidence, 1), verdict=verdict, notes=notes,

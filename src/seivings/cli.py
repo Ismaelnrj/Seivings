@@ -72,7 +72,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="write one .txt per input into DIR instead of stdout")
     ap.add_argument("--json", action="store_true", help="print results as JSON")
     ap.add_argument("--lang", default="eng",
-                    help="Tesseract language(s), e.g. eng, spa, eng+spa (default: eng)")
+                    help="text language(s), e.g. eng, spa, eng+spa (default: eng); languages "
+                         "RapidOCR does not cover use Tesseract")
     ap.add_argument("--tier", choices=("high", "standard"), default="high",
                     help="Claude image tier for the estimate: high = Claude 4.7 and later "
                          "(default), standard = older models")

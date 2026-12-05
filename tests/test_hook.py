@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from seivings import hook, ocr
+from seivings import __version__, hook, ocr
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -28,6 +28,14 @@ def event(project: Path, file: Path, session: str = "s1") -> dict:
     }
 
 
+@pytest.fixture(autouse=True)
+def no_real_settings(tmp_path_factory, monkeypatch):
+    # The hook reads Claude Code settings; keep the tests away from this machine's.
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path_factory.mktemp("config")))
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    monkeypatch.setattr(hook, "MANAGED_DIRS", [], raising=False)
+
+
 @pytest.fixture
 def project(tmp_path):
     for name in ("chat.png", "dashboard.png"):
@@ -39,14 +47,20 @@ def test_text_heavy_screenshot_is_redirected_to_text(project):
     out = hook.decide(event(project, project / "chat.png"))
     spec = out["hookSpecificOutput"]
     assert spec["hookEventName"] == "PreToolUse"
-    assert "permissionDecision" not in spec  # normal permission flow still applies
+    # Approves reading its own text file, so auto mode does not deny the
+    # changed call; Claude Code still applies deny and ask rules to it.
+    assert spec["permissionDecision"] == "allow"
     target = Path(spec["updatedInput"]["file_path"])
     assert target.suffix == ".txt" and target.parent == project / ".scratch" / "seivings"
+    # Regression: Path.with_suffix cut "0.2.1" to "0.2", so caches from
+    # different patch releases collided.
+    assert target.name.endswith(f"-{__version__}.txt")
     text = target.read_text()
-    assert text.startswith("[seivings] chat.png was converted to text")
-    assert f"Read {project / 'chat.png'} again" in text
-    assert "My deploy fails" in text
-    assert "Read" in spec["additionalContext"]
+    header, body = text.split("\n", 1)
+    assert header.startswith("[seivings: chat.png as text") and "Read the same path again" in header
+    assert len(header) < 160  # every character is paid for on every read
+    assert "My deploy fails" in body
+    assert "additionalContext" not in spec
 
 
 def test_second_read_gets_the_original(project):
@@ -86,3 +100,50 @@ def test_command_line_hook_never_blocks(project):
                           capture_output=True, text=True)
     assert good.returncode == 0
     assert json.loads(good.stdout)["hookSpecificOutput"]["updatedInput"]["file_path"].endswith(".txt")
+
+
+def test_resaved_screenshot_is_converted_again(project):
+    shot = project / "chat.png"
+    assert hook.decide(event(project, shot)) is not None
+    # The same name, new content (a screenshot taken again after a change).
+    shutil.copy(FIXTURES / "settings.png", shot)
+    out = hook.decide(event(project, shot))
+    assert out is not None
+    assert "Email alerts" in Path(out["hookSpecificOutput"]["updatedInput"]["file_path"]).read_text()
+    assert hook.decide(event(project, shot)) is None  # now a second read of this image
+
+
+def settings(folder: Path, deny=(), ask=(), name="settings.json"):
+    (folder / ".claude").mkdir(parents=True, exist_ok=True)
+    (folder / ".claude" / name).write_text(json.dumps({"permissions": {"deny": list(deny), "ask": list(ask)}}))
+
+
+def test_read_deny_and_ask_rules_are_respected(project, monkeypatch):
+    # Claude Code checks rules against the redirected text file, so a redirect
+    # would slip past a rule written for the image. Such images are left alone.
+    (project / "secrets").mkdir()
+    shutil.copy(FIXTURES / "chat.png", project / "secrets" / "chat.png")
+    settings(project, deny=["Read(./secrets/**)", "Bash(rm *)"])
+    assert hook.decide(event(project, project / "secrets" / "chat.png")) is None
+    assert hook.decide(event(project, project / "chat.png")) is not None  # not covered
+
+    for rules in ({"ask": ["Read"]}, {"deny": ["Read(*.png)"]}, {"ask": ["Read(chat.png)"]},
+                  {"deny": ["Read(/chat.png)"]},
+                  {"deny": [f"Read(//{project.as_posix().lstrip('/')}/**)"]}):
+        settings(project, **rules, name="settings.local.json")
+        assert hook.decide(event(project, project / "chat.png", session=str(rules))) is None, rules
+
+    settings(project, name="settings.local.json")
+    settings(project, deny=["Read(!chat.png)", "Read(*.env)", "Edit(**)"])  # none blocks reading chat.png
+    assert hook.decide(event(project, project / "chat.png", session="clear")) is not None
+
+
+def test_user_settings_and_unreadable_settings(project, monkeypatch, tmp_path_factory):
+    config = tmp_path_factory.mktemp("cfg")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    (config / "settings.json").write_text(json.dumps({"permissions": {"deny": ["Read(~/Documents/**)", "Read(//**/chat.png)"]}}))
+    assert hook.decide(event(project, project / "chat.png")) is None
+    (config / "settings.json").write_text("{ not json")
+    assert hook.decide(event(project, project / "chat.png", session="s2")) is None  # fail closed
+    (config / "settings.json").write_text("{}")
+    assert hook.decide(event(project, project / "chat.png", session="s3")) is not None

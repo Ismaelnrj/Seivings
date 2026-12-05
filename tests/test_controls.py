@@ -117,3 +117,26 @@ def test_transparent_png():
     controls.annotate(img, res)
     text = " ".join(ocr.to_text(res).split())
     assert "[ ] Transparent checkbox" in text and "[x] Checked on transparency" in text
+
+
+def test_misread_controls_mid_sentence_are_letters():
+    # Regression from Windows: with Consolas, whose zero has a slash, every
+    # "0" in "Is it 0 or O?" and "0 errors, 0 warnings" became a ticked box.
+    # Word boxes exactly as RapidOCR returned them there.
+    from seivings.ocr import Word
+
+    def line(*words):
+        return [Word(t, left, 47, width, 14, 99.0, 0, 0, 0) for t, left, width in words]
+
+    sentence = line(("o", 16, 6), ("Canada", 27, 37), ("and", 69, 19), ("o", 92, 7), ("Fortuna", 106, 42),
+                    ("are", 153, 19), ("songs.", 176, 38), ("0", 218, 7), ("errors,", 230, 44),
+                    ("0", 279, 7), ("warnings,", 291, 56))
+    misread = [m.text for _, m, _ in controls._anchors(sentence, 14) if m is not None]
+    assert "0" not in misread  # letters "o" go on to the color check ("O Canada")
+    # Misread controls still count, spaced widely or tightly ("Size: O S O M").
+    group = line(("O", 16, 9), ("Free", 30, 30), ("O", 120, 9), ("Pro", 134, 22))
+    assert [m.text for _, m, _ in controls._anchors(group, 14) if m is not None] == ["O", "O"]
+    tight = line(("Size:", 16, 30), ("O", 50, 9), ("S", 62, 8), ("O", 74, 9), ("M", 86, 10))
+    assert [m.text for _, m, _ in controls._anchors(tight, 14) if m is not None] == ["O", "O"]
+    # A zero that starts a line or follows a wide gap may still be a control.
+    assert [m.text for _, m, _ in controls._anchors(line(("0", 16, 9), ("Small", 30, 30)), 14)] == ["0"]

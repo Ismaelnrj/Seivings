@@ -282,13 +282,19 @@ def _anchors(line, h):
         nxt = line[j + 1] if j + 1 < len(line) else None
         after = line[j + 2] if j + 2 < len(line) else None
         bound = prev.right + 1 if prev else None
+        wide = prev is None or w.left - prev.right > 1.0 * h
+        # A zero inside a sentence ("0 errors, 0 warnings") is a number. It
+        # needs this rule because code fonts such as Consolas put a slash or
+        # dot inside it, which passes for a ticked box; a letter O is left to
+        # the color check. Tightly spaced radios ("Size: O S O M") stay found.
+        number = w.text == "0" and not wide
         # If the next word is itself a misread control ("： O S"), it pairs
         # with the word after it, and this one is ordinary punctuation.
-        if _glyph(w, nxt, h) and not (nxt is not None and _glyph(nxt, after, h)):
+        if not number and _glyph(w, nxt, h) and not (nxt is not None and _glyph(nxt, after, h)):
             out.append((nxt, w, bound))
             j += 2
             continue
-        if prev is None or w.left - prev.right > 1.0 * h:
+        if wide:
             out.append((w, None, bound))
         j += 1
     return out

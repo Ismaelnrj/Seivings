@@ -76,13 +76,17 @@ Wrong assumptions, ruled out with evidence. Do not retry them.
 
 ## 06 Next step
 
-1. **Owner says "merge"** → open a pull request for 0.2.2, merge once CI passes → owner publishes release `v0.2.2` → check the upload and a clean install.
-2. **Live check of the Claude engine** (owner approved it, about $0.20). The key cannot be a network secret (see 05), so: the owner creates a key in a Claude Console workspace with a small spend limit, adds `ANTHROPIC_API_KEY` as an environment variable in the cloud environment's settings, and starts a **new** session on this repository. That session runs, from the repository root:
-   - `SEIVINGS_LIVE=1 pytest -q tests/test_transform.py -k live` (one call)
-   - `python benchmarks/whole_picture.py --run` (about $0.15)
-   - Keep the engine if it answers at least 9 of 10 visual questions with at most 20% of the image's tokens; otherwise it stays experimental or is cut. Then the owner deletes the variable and revokes the key.
-3. **`/seivings:paste`** on the owner's machine (10 minutes): it needs a real clipboard.
-4. **Put it in front of people** once 1 and 2 pass: plugin directories, the MCP registry, one post with the measured numbers. Collect 20 real screenshots (with permission) as a held out test set. Stop and rethink if fewer than 3 outside people engage within 30 days.
-5. **Free local improvements**, driven by real screenshots: gray placeholder text in empty fields, phone status bar noise, dashboard card reading order, Mac and Windows CI runs.
+Order revised after a second look on 2026-12-05: the Claude engine is opt in, so it no longer gates sharing; a real install on Mac and Windows does, because it has never been tested.
+
+1. **Merge 0.2.2** (pull request #5) → owner publishes release `v0.2.2` → check the upload and a clean install.
+2. **Mac and Windows in CI** (this session can do it; free for public repositories): add `macos-latest` and `windows-latest` to `.github/workflows/ci.yml`; fix what fails.
+3. **Owner's own machine** (15 minutes): `pipx install seivings`, `/plugin install seivings --marketplace Ismaelnrj/Seivings`, read a screenshot inside a project, try `/seivings:paste`. The only test of a real install, including whether Claude Code finds `seivings-hook` on the PATH.
+4. **Share it** once 2 and 3 pass, with the local engine: plugin directories, the MCP registry, one post with the measured numbers (76% on settings.png). Build a held out test set from 20 of the owner's own everyday screenshots (nothing private) before asking strangers for theirs. Rethink if fewer than 3 outside people engage within 30 days (a guess, not a measured bar).
+5. **Live check of the Claude engine**, in parallel, not a gate (owner approved, about $0.25):
+   - The key cannot be a network secret, only an environment variable, and only new sessions see it. Put it in a **separate personal environment** for Seivings, not Default, so sessions on other projects cannot read it.
+   - Cap spending with a Console spend limit. Adding $5 of credit caps nothing if the account already holds credit or auto reload is on.
+   - The new session runs `SEIVINGS_LIVE=1 pytest -q tests/test_transform.py -k live`, then `python benchmarks/whole_picture.py --run` and `python benchmarks/whole_picture.py --run --model claude-haiku-5-5` (Haiku is the setting that saves money, see README).
+   - Keep the engine if it answers at least 9 of 10 visual questions with at most 20% of the image's tokens; otherwise it stays experimental or is cut. Then delete the variable and revoke the key.
+6. **Free local improvements**, driven by real screenshots: gray placeholder text in empty fields, phone status bar noise, dashboard card reading order.
 
 Parked (decide later): restoring "¡" (proposal reviewed: 1 to 2 days, weak at 14 px text); turning sideways text upright automatically (two extra OCR runs, only when the check fires); a repeatable `claude plugin eval` suite from the headless runs in this session; hosted service and other money ideas (test with pre orders first); shrinking images that cannot become text.

@@ -296,3 +296,29 @@ def test_languages_rapidocr_covers_stay_on_rapidocr(monkeypatch):
     assert ocr.pick_engine("tesseract", "spa") == "tesseract"  # explicit choice wins (keeps "¡")
     monkeypatch.setattr(ocr, "rapidocr_available", lambda: False)
     assert ocr.pick_engine(None, "spa") == "tesseract"
+
+
+@pytest.mark.skipif(not ocr.rapidocr_available(), reason="needs RapidOCR")
+def test_phone_photo_is_turned_upright(tmp_path):
+    # Phones store pixels sideways plus an EXIF tag saying how to turn them.
+    # Regression: the tag was ignored and the text came out as nonsense
+    # with a use_text verdict.
+    upright = Image.open(Path(__file__).parent / "fixtures" / "settings.png").convert("RGB")
+    exif = Image.Exif()
+    exif[0x0112] = 6  # rotate 90 degrees clockwise to view
+    photo = tmp_path / "photo.jpg"
+    upright.transpose(Image.Transpose.ROTATE_90).save(photo, quality=95, exif=exif)
+    res = convert(photo)
+    assert "Email alerts" in res.text and "Weekly digest" in res.text
+    assert res.verdict == "use_text"
+
+
+@pytest.mark.skipif(not ocr.rapidocr_available(), reason="needs RapidOCR")
+@pytest.mark.parametrize("turn", [Image.Transpose.ROTATE_90, Image.Transpose.ROTATE_270])
+def test_sideways_text_is_never_passed(turn):
+    # Without an EXIF tag the image cannot be turned back, and OCR reads the
+    # sideways text as confident nonsense. The verdict must not pass it.
+    img = Image.open(Path(__file__).parent / "fixtures" / "settings.png").transpose(turn)
+    res = convert_image(img)
+    assert res.verdict == "review"
+    assert any("sideways" in note for note in res.notes)

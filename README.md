@@ -146,11 +146,14 @@ On older Claude Code versions: `claude plugin marketplace add Ismaelnrj/Seivings
 How it behaves:
 
 - Only images inside the project folder are converted, and only when the verdict is `use_text`. Everything else reaches Claude unchanged.
-- The text starts with a note saying it replaced an image. If Claude needs the pixels, it reads the same file again and gets the original.
-- Conversions are cached by file content, so each screenshot is converted (and paid for) once.
+- Your permission rules still apply. An image that a `Read` deny or ask rule in your Claude Code settings might cover is left alone, so Claude Code refuses it or asks you as usual. Seivings approves only the read of the text file it wrote.
+- The text starts with a one line note saying it replaced an image. If Claude needs the pixels, it reads the same file again and gets the original.
+- Conversions are cached by file content, so each screenshot is converted (and paid for) once. A screenshot saved again under the same name after a change is converted again.
 - It uses the local engine unless you set `SEIVINGS_ENGINE=claude` where Claude Code runs.
 - Images pasted straight into the chat are not files, and Claude Code hooks cannot change them. For those, copy the screenshot and type `/seivings:paste` instead of pasting: Claude receives the Seivings text instead of the image. Add what you want after it, for example `/seivings:paste why does this test fail?`
 - `SEIVINGS_HOOK=off` turns it off.
+
+Measured in Claude Code 2.1.337 on [`settings.png`](https://github.com/Ismaelnrj/Seivings/blob/main/tests/fixtures/settings.png) (1280 x 720): reading it as an image added 1,308 tokens to the conversation, reading it through the plugin 312, so **76% less**, with the same correct answer. That is less than the 92% the command line reports, because the plugin's note and the line numbers Claude Code adds to every text file cost tokens too. The plugin also adds about 40 tokens to every request for the `/seivings:paste` command.
 
 ### Any coding agent
 
@@ -228,6 +231,7 @@ From [`benchmarks/bench.py`](https://github.com/Ismaelnrj/Seivings/blob/main/ben
 - The local engine reads words and the state of common checkboxes, radio buttons and switches, but not placeholders, colors or charts. Unusual control styles may be left unmarked.
 - Scanned PDF pages are transformed; PDF pages with a text layer use that text, so their pictures are not described yet.
 - Images embedded inside .docx files are not converted yet.
+- Sideways text without a rotation tag (a page scanned on its side) cannot be read; the verdict becomes `review` and says to turn the image upright. Phone photos carry a rotation tag and are turned upright automatically.
 - The local engine drops the Spanish "¡" (`¡Hola!` comes out as `Hola!`); see Install for the scripts it reads.
 - The fact check of the `claude` engine can only confirm text in scripts the local OCR reads. Text in other scripts (Russian, Arabic and so on) is reported as unchecked and the verdict becomes `review`.
 

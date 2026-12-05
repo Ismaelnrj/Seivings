@@ -10,6 +10,10 @@ transform.
 Rules, so the hook never makes things worse:
 * Only images inside the session's project folder are touched, so the
   redirect never reaches a file Claude could not already read.
+* Claude Code checks permission rules against the redirected path, not the
+  image. In Claude Code 2.1.337 deny rules were still checked first, but an
+  ask rule on the image was skipped. So an image that any Read deny or ask
+  rule might cover is left alone, and Claude Code's own check runs on it.
 * Only a use_text verdict redirects; review and keep_original pass through.
 * Reading the same image a second time in a session gets the original. The
   note in the text says so, which gives Claude an escape hatch whenever it
@@ -23,6 +27,7 @@ Turn it off with SEIVINGS_HOOK=off.
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 import os
@@ -34,6 +39,13 @@ from . import __version__, core, tokens, transform
 
 # Below this many image tokens a conversion saves too little to be worth it.
 MIN_IMAGE_TOKENS = 300
+
+# Where administrators put managed settings on Linux, macOS and Windows.
+MANAGED_DIRS = [
+    Path("/etc/claude-code"),
+    Path("/Library/Application Support/ClaudeCode"),
+    Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "ClaudeCode",
+]
 
 
 def _workdir(event: dict) -> Path:
@@ -52,18 +64,79 @@ def _inside(child: Path, parent: Path) -> bool:
         return False
 
 
-def _seen(workdir: Path, session: str, path: Path) -> bool:
-    """Record that this session got text for `path`; True if it already had."""
+def _settings_files(cwd: Path) -> list[Path]:
+    """Every settings file whose permission rules could apply: user, project
+    and local settings in the working folder or any folder above it (Claude
+    Code reads local settings from the repository root), and managed ones."""
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    files = [config / "settings.json"]
+    project = os.environ.get("CLAUDE_PROJECT_DIR")
+    for folder in [cwd, *cwd.parents] + ([Path(project)] if project else []):
+        files += [folder / ".claude" / "settings.json", folder / ".claude" / "settings.local.json"]
+    for managed in MANAGED_DIRS:
+        files.append(managed / "managed-settings.json")
+        files += sorted(managed.glob("managed-settings.d/*.json"))
+    return list(dict.fromkeys(files))
+
+
+def _rule_covers(rule: str, path: Path, bases: list[Path]) -> bool:
+    """Whether a deny or ask rule might cover reading `path`. Deliberately
+    broader than Claude Code's gitignore matching: `*` also crosses folders,
+    relative rules match at any depth, and `!` carve-outs are ignored."""
+    name, paren, pattern = rule.strip().partition("(")
+    if not fnmatch.fnmatchcase("Read", name.strip()):
+        return False
+    pattern = pattern.strip().removesuffix(")").strip().rstrip("/")
+    if not paren or pattern in ("", "*", "**"):
+        return True  # every read
+    if pattern.startswith("!"):
+        return False  # a carve-out never blocks anything itself
+    if pattern.startswith("//"):
+        candidates = [pattern[1:]]
+    elif pattern.startswith("~/"):
+        candidates = [(Path.home() / pattern[2:]).as_posix()]
+    elif pattern.startswith("/"):
+        candidates = [b.as_posix() + pattern for b in bases]
+    else:
+        rel = pattern.removeprefix("./")
+        candidates = [f"{b.as_posix()}/{rel}" for b in bases] + [f"{b.as_posix()}/**/{rel}" for b in bases]
+    targets = {path.absolute().as_posix(), path.resolve().as_posix()}
+    return any(fnmatch.fnmatchcase(t, c) or fnmatch.fnmatchcase(t, c + "/*")
+               for t in targets for c in candidates)
+
+
+def _permission_rules_cover(path: Path, cwd: Path) -> bool:
+    """Whether a Read deny or ask rule in any settings file might cover
+    `path`. A settings file that cannot be read counts as covering it."""
+    bases = [cwd, *([Path(os.environ["CLAUDE_PROJECT_DIR"])] if os.environ.get("CLAUDE_PROJECT_DIR") else [])]
+    for settings in _settings_files(cwd):
+        if not settings.is_file():
+            continue
+        try:
+            perms = json.loads(settings.read_text(encoding="utf-8")).get("permissions") or {}
+            rules = [r for key in ("deny", "ask") for r in perms.get(key) or []]
+        except (OSError, ValueError, AttributeError) as exc:
+            print(f"seivings hook: left {path.name} alone, could not read {settings}: {exc}", file=sys.stderr)
+            return True
+        # "/path" rules are relative to the settings source: the project for
+        # project settings, the .claude folder itself for user settings.
+        here = bases + [settings.parent, settings.parent.parent]
+        if any(isinstance(r, str) and _rule_covers(r, path, here) for r in rules):
+            return True
+    return False
+
+
+def _seen(workdir: Path, session: str, key: str) -> bool:
+    """Record that this session got text for `key`; True if it already had."""
     state = workdir / "redirected.json"
     try:
         data = json.loads(state.read_text())
     except (OSError, ValueError):
         data = {}
-    paths = data.setdefault(session or "unknown", [])
-    key = str(path.resolve())
-    if key in paths:
+    keys = data.setdefault(session or "unknown", [])
+    if key in keys:
         return True
-    paths.append(key)
+    keys.append(key)
     data = dict(list(data.items())[-50:])  # keep the last 50 sessions
     fd, tmp = tempfile.mkstemp(dir=workdir)
     with os.fdopen(fd, "w") as fh:
@@ -73,20 +146,20 @@ def _seen(workdir: Path, session: str, path: Path) -> bool:
 
 
 def _render(res: core.Result, original: Path) -> str:
-    head = (f"[seivings] {original.name} was converted to text to save tokens: original "
-            f"~{res.original_tokens:,} tok, this text ~{res.text_tokens:,} tok "
-            f"({res.saved_pct:.0f}% saved). Engine: {res.engine}.")
-    if res.content_kind:
-        head += f" Shown as: {res.content_kind}."
-    if res.verified is not None:
-        head += f" On screen text confirmed by OCR: {100 * res.verified:.0f}%."
+    """The text Claude reads. Every word here costs tokens on every read, so
+    the header is one line."""
     if res.engine.startswith("claude"):
-        scope = "Layout and state are described; exact colors and pixels are not."
+        scope = "layout and state described, exact colors and pixels left out"
+        if res.verified is not None:
+            scope += f", {100 * res.verified:.0f}% of on screen text confirmed by OCR"
+        notes = res.notes
     else:
-        scope = "Words only: layout, colors, icons and pictures are not included."
-    lines = [head, f"[seivings] {scope} To see the original image, Read {original} again."]
-    lines += [f"[seivings] note: {n}" for n in res.notes]
-    return "\n".join(lines) + "\n\n" + res.text + "\n"
+        scope = "words only, no layout, colors or pictures"
+        notes = []  # local use_text notes only count the controls already marked in the text
+    lines = [f"[seivings: {original.name} as text, {res.saved_pct:.0f}% fewer tokens; {scope}. "
+             f"Read the same path again to see the image.]"]
+    lines += [f"[note: {n}]" for n in notes]
+    return "\n".join(lines) + "\n" + res.text + "\n"
 
 
 def decide(event: dict) -> dict | None:
@@ -105,6 +178,8 @@ def decide(event: dict) -> dict | None:
     cwd = event.get("cwd")
     if not cwd or not _inside(path, Path(cwd)):
         return None
+    if _permission_rules_cover(path, Path(cwd)):
+        return None
 
     from PIL import Image
 
@@ -113,14 +188,16 @@ def decide(event: dict) -> dict | None:
             return None
 
     workdir = _workdir(event)
-    if _seen(workdir, event.get("session_id", ""), path):
-        return None  # second read: Claude asked for the original
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()[:24]
+    # Keyed by content: a screenshot saved again under the same name after a
+    # change is a new image, not a request for the original.
+    if _seen(workdir, event.get("session_id", ""), f"{path.resolve()}#{digest}"):
+        return None  # second read of the same image: Claude asked for the original
 
     engine = core.resolve_engine()
     model = os.environ.get("SEIVINGS_MODEL", transform.DEFAULT_MODEL) if engine == "claude" else "local"
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()[:24]
-    cache = workdir / f"{digest}-{engine}-{model}-{__version__}"
-    out_txt, out_meta = cache.with_suffix(".txt"), cache.with_suffix(".json")
+    stem = f"{digest}-{engine}-{model}-{__version__}"
+    out_txt, out_meta = workdir / f"{stem}.txt", workdir / f"{stem}.json"
     if out_meta.exists() and out_txt.exists():
         meta = json.loads(out_meta.read_text())
     else:
@@ -136,11 +213,13 @@ def decide(event: dict) -> dict | None:
     return {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
+            # Approve reading the text file Seivings just wrote. Without this,
+            # auto mode can deny a call whose input a hook changed, and Claude
+            # Code may ask before reading outside the project. Deny and ask
+            # rules still apply to the text file.
+            "permissionDecision": "allow",
+            "permissionDecisionReason": f"Seivings: reading the text version of {path.name}",
             "updatedInput": updated,
-            "additionalContext": (
-                f"Seivings replaced the image {path} with a text version "
-                f"({meta['saved_pct']:.0f}% fewer tokens). Read {path} again if you need the original."
-            ),
         }
     }
 

@@ -1,6 +1,6 @@
 # handoff.md
 
-Session handoff for Seivings. Read this first; update it at the end of every working session. Last updated: 2026-12-04.
+Session handoff for Seivings. Read this first; update it at the end of every working session. Last updated: 2026-12-05.
 
 ## 01 The goal
 
@@ -12,14 +12,14 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 
 | Item | State |
 |---|---|
-| PyPI | `0.1.0` and `0.2.0` published through trusted publishing (`.github/workflows/release.yml`, environment `pypi`) |
-| `main` | `2e220af`, version 0.2.0 (pull requests #1, #2, #3 merged) |
-| Working branch | `ccr-3689a9dc-k0oyq3`, 2 commits ahead of `main` with version **0.2.1**; CI green on Python 3.10 and 3.13; **not merged yet** |
+| PyPI | `0.1.0` and `0.2.0` published through trusted publishing (`.github/workflows/release.yml`, environment `pypi`); `0.2.1` waits for the owner to publish release `v0.2.1` |
+| `main` | `9589cf5`, version 0.2.1 (pull requests #1, #2, #3, #4 merged) |
+| Working branch | `ccr-3689a9dc-k0oyq3`, even with `main` apart from this file |
 | Tests | 75 pass, 1 skipped (the live API test, opt in with `SEIVINGS_LIVE=1`) |
 | Local engine (default) | RapidOCR: 1.5% of words missed on real UI screenshots (Tesseract 9.1%); reads checkbox, radio and switch state (97% on 90 controls, 0 false marks on 34 traps) |
 | Claude engine | **Experimental, opt in** (`--engine claude`). Tested only with a simulated API; **never run against the live API** |
 | Claude Code plugin and `/seivings:paste` | Pass `claude plugin validate`; **never run inside a real Claude Code session** |
-| Usage | 0 GitHub stars; real downloads unknown |
+| Usage | 0 GitHub stars; real downloads unknown (pypistats.org is not reachable from this session) |
 
 ## 03 Active files
 
@@ -43,7 +43,7 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 - Claude Code plugin (Read hook) and marketplace; `/seivings:paste` for clipboard screenshots.
 - 0.2.0: checkbox, radio and switch detection; security policy, bug form, privacy notes; code, security and cleanup reviews applied.
 - Audit fixes: sidebar text no longer lands between a label and its value; Claude engine opt in; slivers no longer take 36 s; absolute README links.
-- 0.2.1 (branch): fact check reads every alphabet and flags unreadable scripts; covered languages (`spa`, `fra`, `deu`, `pol` and 16 more) stay on RapidOCR; README states exact language coverage and the missing "¡".
+- 0.2.1 (pull request #4, merged; not on PyPI yet): fact check reads every alphabet and flags unreadable scripts; covered languages (`spa`, `fra`, `deu`, `pol` and 16 more) stay on RapidOCR; README states exact language coverage and the missing "¡".
 
 ## 05 What failed + why
 
@@ -69,7 +69,7 @@ Wrong assumptions, ruled out with evidence. Do not retry them.
 
 ## 06 Next step
 
-1. **Owner says "merge"** → open a pull request from the working branch, merge once CI passes → owner publishes release `v0.2.1` (tag `v0.2.1`, target `main`) → watch `release.yml`, then check a clean `pip install -U seivings`.
+1. **Owner publishes release `v0.2.1`** (tag `v0.2.1`, target `main`) → watch `release.yml`, then check a clean `pip install -U seivings` converts the fixtures as the tests expect.
 2. **Owner tries the plugin** on a real machine: `pipx install seivings`, then `/plugin install seivings --marketplace Ismaelnrj/Seivings`; read a screenshot inside a project; try `/seivings:paste`.
 3. **Live check of the Claude engine** when the owner provides an API key through the secure credential form: one call, then `python benchmarks/whole_picture.py --run` (about $0.15). Keep it if it answers at least 9 of 10 visual questions with at most 20% of the image's tokens.
 4. **Free local improvements**: gray placeholder text in empty fields, phone status bar noise, dashboard card reading order, Mac and Windows CI runs.

@@ -85,6 +85,7 @@ Wrong assumptions, ruled out with evidence. Do not retry them.
 | Tests on Linux predict Windows | Windows fonts (Arial, Consolas) broke two control tests and its code page broke the hook and piped output; only a Windows CI run showed it |
 | Every misread control needs a wide gap before it | Lost two tightly spaced radio groups ("Size: (*) S ( ) M"); only the digit zero needs the rule |
 | The README's `/plugin install ... --marketplace` line works | No such option; verified commands are `claude plugin marketplace add Ismaelnrj/Seivings` and `claude plugin install seivings@seivings` |
+| Green CI on macOS meant the OCR tests ran there | 42 of 90 tests skipped: the test renderer did not search `/System/Library/Fonts`. Fixed; macOS now runs 87 like Windows. Read the skip list, not only the status |
 | The plugin reaches web users | claude.ai chat has no hooks, and images pasted into any chat (claude.ai or Claude Code on the web) are never files a hook can see. Web users need conversion before the paste: the clipboard command today, a browser extension later |
 | The owner will install Claude Code for the Windows test | They will not; the audience must not need it either |
 | The test images cover photos | None had an EXIF rotation tag, so sideways phone photos came out as nonsense with `use_text` |

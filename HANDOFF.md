@@ -4,6 +4,8 @@ Session handoff for Seivings. Read this first; update it at the end of every wor
 
 ## 01 The goal
 
+**Audience (owner, 2026-12-06): people using Claude Code and people using claude.ai chat in a browser.** They should not have to install Claude Code.
+
 Reduce the tokens AI models spend on screenshots, images, PDFs and documents by turning them into compact text or code that keeps the **whole picture** (layout, state such as which toggle is on, chart data, diagrams), not only the words. Free for now; charge later only once people pay for something proven.
 
 Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `seivings` on PyPI. License: FSL-1.1-ALv2 (source available, not "open source").
@@ -19,6 +21,7 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 | Local engine (default) | RapidOCR: 1.5% of words missed on real UI screenshots (Tesseract 9.1%); reads checkbox, radio and switch state (97% on 90 controls, 0 false marks on 34 traps) |
 | Claude engine | **Experimental, opt in** (`--engine claude`). Tested only with a simulated API; **never run against the live API** |
 | Claude Code plugin | **Works in real Claude Code 2.1.337** (headless runs, default and auto mode): settings.png cost 1,308 tokens as an image, 312 through the 0.2.2 hook (76% less), same correct answer. `/seivings:paste` still untested (needs a real clipboard) |
+| Windows, clipboard route | Works on the owner's Windows 11 PC (Python 3.14.3): `seivings --clipboard \| Set-Clipboard` turned a screenshot of ~1,408 image tokens into ~362 text tokens (74%), verdict `use_text`. In Windows PowerShell 5.1, run `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` first or accents are garbled |
 | Usage | 0 GitHub stars; real downloads unknown (pypistats.org is not reachable from this session) |
 
 ## 03 Active files
@@ -77,6 +80,8 @@ Wrong assumptions, ruled out with evidence. Do not retry them.
 | Tests on Linux predict Windows | Windows fonts (Arial, Consolas) broke two control tests and its code page broke the hook and piped output; only a Windows CI run showed it |
 | Every misread control needs a wide gap before it | Lost two tightly spaced radio groups ("Size: (*) S ( ) M"); only the digit zero needs the rule |
 | The README's `/plugin install ... --marketplace` line works | No such option; verified commands are `claude plugin marketplace add Ismaelnrj/Seivings` and `claude plugin install seivings@seivings` |
+| The plugin reaches web users | claude.ai chat has no hooks, and images pasted into any chat (claude.ai or Claude Code on the web) are never files a hook can see. Web users need conversion before the paste: the clipboard command today, a browser extension later |
+| The owner will install Claude Code for the Windows test | They will not; the audience must not need it either |
 | The test images cover photos | None had an EXIF rotation tag, so sideways phone photos came out as nonsense with `use_text` |
 
 ## 06 Next step
@@ -85,7 +90,10 @@ Order revised after a second look on 2026-12-05: the Claude engine is opt in, so
 
 1. Done: release `v0.2.3`, checked on PyPI.
 2. Done: Mac and Windows in CI.
-3. **Owner's own machine: Windows** (15 minutes, next): pipx, `pipx install seivings`, the two `claude plugin` commands from the README, restart Claude Code, ask Claude to read a screenshot inside a project and say whether it got text starting with `[seivings:`, then `/seivings:paste` after copying a screenshot (Win+Shift+S). The only test of a real install, including whether Claude Code finds `seivings-hook` on the PATH.
+3. **Two cheap tests before building for the web** (owner's call, 2026-12-06):
+   - Demand (owner, a few days): use the clipboard route in claude.ai on at least 10 real screenshots. Pass: answers as good as with the image (at most 1 worse) and the owner would keep doing it unasked.
+   - Feasibility (this session, no cost): run the same PP-OCR models in a browser with onnxruntime-web on the test fixtures; compare word recall with RapidOCR in Python.
+   - If both pass: build a browser extension for claude.ai, which covers both claude.ai chat and Claude Code on the web (claude.ai/code). Premortem in the 2026-12-06 conversation: biggest risk is that subscription users do not care about tokens.
 4. **Share it** once 2 and 3 pass, with the local engine: plugin directories, the MCP registry, one post with the measured numbers (76% on settings.png). Build a held out test set from 20 of the owner's own everyday screenshots (nothing private) before asking strangers for theirs. Rethink if fewer than 3 outside people engage within 30 days (a guess, not a measured bar).
 5. **Live check of the Claude engine**, in parallel, not a gate (owner approved, about $0.25):
    - The key cannot be a network secret, only an environment variable, and only new sessions see it. Put it in a **separate personal environment** for Seivings, not Default, so sessions on other projects cannot read it.

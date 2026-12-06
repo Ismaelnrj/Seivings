@@ -11,6 +11,8 @@ FONT_DIRS = [
     "/usr/share/fonts/truetype/liberation",
     "/usr/share/fonts/TTF",
     "/Library/Fonts",
+    "/System/Library/Fonts",  # macOS system fonts (Menlo)
+    "/System/Library/Fonts/Supplemental",  # macOS (Arial)
     "C:/Windows/Fonts",
 ]
 

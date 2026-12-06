@@ -24,6 +24,7 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 | Claude engine | **Experimental, opt in** (`--engine claude`). Tested only with a simulated API; **never run against the live API** |
 | Claude Code plugin | **Works in real Claude Code 2.1.337** (headless runs, default and auto mode): settings.png cost 1,308 tokens as an image, 312 through the 0.2.2 hook (76% less), same correct answer. `/seivings:paste` still untested (needs a real clipboard) |
 | Windows, clipboard route | Works on the owner's Windows 11 PC (Python 3.14.3): `seivings --clipboard \| Set-Clipboard` turned a screenshot of ~1,408 image tokens into ~362 text tokens (74%), verdict `use_text`. In Windows PowerShell 5.1, run `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` first or accents are garbled |
+| Owner's claude.ai test | 2 of 10 screenshots so far: 1,408 to 362 tokens (74%) and 2,340 to 390 (83%), both `use_text` (Seivings' estimates) |
 | Usage | 0 GitHub stars; real downloads unknown (pypistats.org is not reachable from this session) |
 
 ## 03 Active files
@@ -53,6 +54,8 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 - 0.2.2 (branch): the hook leaves images that a Read deny or ask rule might cover alone (an ask rule was skipped before); approves the read of its own text file; keys repeated reads by content; full version in cache names; one line note (630 to 312 tokens on settings.png). Phone photos turned upright by their EXIF tag; sideways text without one gets `review`.
 
 - 0.2.3 (pull request #6, on PyPI): the hook reads Claude Code's JSON as UTF-8 (on Windows a path with an accent was mangled and the image skipped); piped output is UTF-8 (on Windows `/seivings:paste` garbled Spanish); rule matching accepts Windows path forms. Controls: a switch whose knob OCR reads as a letter is found (Arial); a zero inside a sentence is never a ticked box (Consolas slashed zero). README install commands fixed (the old one used an option that does not exist).
+
+- 0.2.4 (branch): `seivings -c` (`--copy`) swaps the screenshot on the clipboard for its text in one command, writing Unicode straight to the clipboard (Windows API, pbcopy, wl-copy or xclip), so no console encoding is involved. Text with a `review` or `keep_original` verdict is never copied, so the image stays. README section for claude.ai.
 
 ## 05 What failed + why
 

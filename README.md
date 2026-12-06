@@ -96,7 +96,7 @@ seivings -e claude shot.png                 # whole picture transform (experimen
 seivings -e claude --model claude-haiku-5-5 shot.png   # cheapest Claude transform
 seivings report.pdf -o out/                 # writes out/report.pdf.txt
 seivings docs/ --json                       # every supported file in a folder, as JSON
-seivings --clipboard | pbcopy               # the image on your clipboard (macOS)
+seivings -c                                 # swap the screenshot on your clipboard for its text
 ```
 
 The text goes to stdout and the summary goes to stderr, so you can pipe the text anywhere. A summary looks like this:
@@ -124,6 +124,18 @@ result = convert("dashboard.png")         # also .pdf and .docx
 print(result.text)                        # e.g. Python that redraws the chart
 print(result.content_kind, result.verdict, result.saved_pct, result.transform_cost_usd)
 ```
+
+## Use with claude.ai or any chat
+
+Claude in a browser cannot run Seivings, so convert the screenshot before you paste it:
+
+1. Take the screenshot to the clipboard (Windows: Win+Shift+S, Mac: Cmd+Ctrl+Shift+4).
+2. Run `seivings -c` in a terminal.
+3. Paste into the chat (Ctrl+V or Cmd+V). Claude gets the text instead of the image.
+
+When the verdict says the text would lose something, such as a chart, Seivings leaves the image on the clipboard and says so, so pasting never makes things worse. On Linux, `-c` needs `wl-clipboard` or `xclip`.
+
+On the author's Windows PC, Seivings estimated two everyday screenshots at about 1,408 and 2,340 image tokens, and their text at 362 and 390 tokens (74% and 83% fewer).
 
 ## Use with AI agents
 

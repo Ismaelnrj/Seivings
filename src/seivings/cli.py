@@ -1,18 +1,19 @@
 """Command line interface.
 
-Converted text goes to stdout so it can be piped or copied. The savings
-summary goes to stderr so it never pollutes the text.
+Converted text goes to stdout so it can be piped, or with --copy onto the
+clipboard. The savings summary goes to stderr so it never pollutes the text.
 """
 
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import sys
 from pathlib import Path
 
-from . import __version__, core, ocr, transform
+from . import __version__, clipboard, core, ocr, transform
 
 EPILOG = """engines:
   claude  Claude transforms the image into compact text or code that keeps
@@ -28,7 +29,8 @@ examples:
   seivings --mode code snippet.png        keep indentation (code, terminals, tables)
   seivings report.pdf -o out/             write out/report.pdf.txt
   seivings docs/ --json                   every supported file in a folder, as JSON
-  seivings --clipboard | pbcopy           convert the image on the clipboard
+  seivings -c                             replace the screenshot on the clipboard with its
+                                          text, then paste it into claude.ai or any chat
 """
 
 
@@ -89,6 +91,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--ocr", choices=ocr.ENGINES, default=None,
                     help="local OCR engine: rapidocr, tesseract, or auto (default)")
     ap.add_argument("--clipboard", action="store_true", help="read the image on the clipboard")
+    ap.add_argument("-c", "--copy", action="store_true",
+                    help="put the text on the clipboard instead of printing it; with no files, "
+                         "convert the image on the clipboard. Text the verdict does not trust "
+                         "(review, keep_original) is left out, so the image stays")
     ap.add_argument("-q", "--quiet", action="store_true", help="no savings summary on stderr")
     ap.add_argument("--version", action="version", version=f"seivings {__version__}")
     return ap
@@ -120,10 +126,13 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run(argv: list[str] | None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.copy and (args.out or args.json):
+        parser.error("--copy cannot be combined with --out or --json")
     jobs: list[tuple[str, object]] = []  # (label, path or PIL image)
 
-    if args.clipboard:
+    if args.clipboard or (args.copy and not args.paths):
         img, copied_paths = _clipboard_image()
         if img is not None:
             jobs.append(("clipboard", img))
@@ -131,13 +140,15 @@ def _run(argv: list[str] | None) -> int:
     jobs.extend((str(p), p) for p in _collect(args.paths))
     if not jobs:
         build_parser().print_usage(sys.stderr)
-        print("seivings: give at least one file, folder, or --clipboard", file=sys.stderr)
+        print("seivings: give at least one file, folder, --clipboard or --copy", file=sys.stderr)
         return 2
 
     if args.out:
         Path(args.out).mkdir(parents=True, exist_ok=True)
 
     results: list[core.Result] = []
+    left_out: list[tuple[str, str]] = []  # (label, verdict) not copied
+    sink = io.StringIO() if args.copy else sys.stdout
     failed = 0
     multi = len(jobs) > 1
     for label, item in jobs:
@@ -164,12 +175,15 @@ def _run(argv: list[str] | None) -> int:
             # shot.pdf in one folder do not overwrite each other.
             target = Path(args.out) / f"{Path(label).name}.txt"
             target.write_text(body + "\n", encoding="utf-8")
+        elif args.copy and res.verdict != "use_text":
+            # Pasting the image is better here; never swap it for weaker text.
+            left_out.append((label, res.verdict))
         else:
             if multi:
-                print(f"==> {label} <==")
-            print(body)
+                print(f"==> {label} <==", file=sink)
+            print(body, file=sink)
             if multi:
-                print()
+                print(file=sink)
         if not args.quiet:
             print(res.summary(), file=sys.stderr)
 
@@ -177,6 +191,23 @@ def _run(argv: list[str] | None) -> int:
         payload = [r.to_dict() for r in results]
         print(json.dumps(payload if multi else (payload[0] if payload else None),
                          ensure_ascii=False, indent=2))
+
+    if args.copy:
+        copied = sink.getvalue().rstrip("\n")
+        if copied:
+            try:
+                clipboard.copy_text(copied)
+            except clipboard.ClipboardError as exc:
+                print(f"seivings: could not copy to the clipboard: {exc}", file=sys.stderr)
+                return 3
+            if not args.quiet:
+                print("copied the text to the clipboard: paste it with Ctrl+V (Cmd+V on a Mac)",
+                      file=sys.stderr)
+        for label, verdict in left_out:
+            where = ("the clipboard still holds the image, paste it as it is" if label == "clipboard"
+                     else "send the image itself")
+            print(f"seivings: {label}: not copied (verdict {verdict}, see the note above); {where}",
+                  file=sys.stderr)
 
     if not args.quiet and len(results) > 1:
         # Only files worth converting count: for the rest you would send the original.

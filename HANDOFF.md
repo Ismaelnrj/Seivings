@@ -6,6 +6,8 @@ Session handoff for Seivings. Read this first; update it at the end of every wor
 
 **Audience (owner, 2026-12-06): people using Claude Code and people using claude.ai chat in a browser.** They should not have to install Claude Code.
 
+**Decisions (owner, 2026-12-06):** the repository stays public (PyPI already publishes the full source, and the plugin installs from GitHub); copying is limited by the FSL license and by keeping the tuning screenshots private (never committed). Trademark for "Seivings": later, only if it grows. Money: owner wants a plan before anything else; the advice given is in 06.
+
 Reduce the tokens AI models spend on screenshots, images, PDFs and documents by turning them into compact text or code that keeps the **whole picture** (layout, state such as which toggle is on, chart data, diagrams), not only the words. Free for now; charge later only once people pay for something proven.
 
 Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `seivings` on PyPI. License: FSL-1.1-ALv2 (source available, not "open source").

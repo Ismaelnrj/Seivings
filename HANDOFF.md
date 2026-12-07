@@ -8,6 +8,8 @@ Session handoff for Seivings. Read this first; update it at the end of every wor
 
 **The owner's vision (2026-12-07):** people paste a screenshot into Claude Code or claude.ai and, following rules they set, it is read through Seivings automatically. Conversion must happen before the image reaches Claude (once Claude has the image, the tokens are spent), so the automatic part is a helper in front of Claude: a browser extension for claude.ai (chat and Claude Code on the web), the plugin for files in Claude Code. `seivings -c` is the manual bridge and the quality test, not the product.
 
+**Phones (owner, 2026-12-07): must work too.** Seivings cannot run on a phone today, and the Claude phone apps accept no extensions. Proposed (not decided): build the browser OCR core once and ship it first as a web page that works on any phone or computer (share or paste a screenshot, copy the text, paste into Claude), then wrap the same core as the claude.ai extension. Competition on phones: built-in text copy (iPhone Live Text, Google Lens) already extracts words for free; Seivings must win on layout, control states and the verdict.
+
 **Decisions (owner, 2026-12-06):** the repository stays public (PyPI already publishes the full source, and the plugin installs from GitHub); copying is limited by the FSL license and by keeping the tuning screenshots private (never committed). Trademark for "Seivings": later, only if it grows. Money: owner wants a plan before anything else; the advice given is in 06.
 
 Reduce the tokens AI models spend on screenshots, images, PDFs and documents by turning them into compact text or code that keeps the **whole picture** (layout, state such as which toggle is on, chart data, diagrams), not only the words. Free for now; charge later only once people pay for something proven.
@@ -26,7 +28,7 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 | Claude engine | **Experimental, opt in** (`--engine claude`). Tested only with a simulated API; **never run against the live API** |
 | Claude Code plugin | **Works in real Claude Code 2.1.337** (headless runs, default and auto mode): settings.png cost 1,308 tokens as an image, 312 through the 0.2.2 hook (76% less), same correct answer. `/seivings:paste` still untested (needs a real clipboard) |
 | Windows, clipboard route | Works on the owner's Windows 11 PC (Python 3.14.3): `seivings --clipboard \| Set-Clipboard` turned a screenshot of ~1,408 image tokens into ~362 text tokens (74%), verdict `use_text`. In Windows PowerShell 5.1, run `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` first or accents are garbled |
-| Owner's claude.ai test | 3 of 10 screenshots so far: 1,408 to 362 tokens (74%), 2,340 to 390 (83%), 2,184 to 350 (84%), all `use_text` (Seivings' estimates). `seivings -c` 0.2.4 works on the owner's Windows PC; accents arrive intact in claude.ai. Answer quality not reported yet |
+| Owner's claude.ai test | 3 of 10 screenshots so far: 1,408 to 362 tokens (74%), 2,340 to 390 (83%), 2,184 to 350 (84%), all `use_text` (Seivings' estimates). `seivings -c` 0.2.4 works on the owner's Windows PC; accents arrive intact in claude.ai. Answer quality: 3 of 3 as good as with the image |
 | Usage | 0 GitHub stars; real downloads unknown (pypistats.org is not reachable from this session) |
 
 ## 03 Active files

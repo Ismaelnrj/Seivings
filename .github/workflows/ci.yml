@@ -20,6 +20,7 @@ jobs:
           # engine, the plugin hook and the command line there too. Without
           # Tesseract and the DejaVu test fonts, the tests that need them skip.
           - { os: windows-latest, python: "3.13" }
+          - { os: windows-latest, python: "3.14" }
           - { os: macos-latest, python: "3.13" }
     steps:
       - uses: actions/checkout@v4

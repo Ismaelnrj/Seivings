@@ -19,7 +19,7 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 | Item | State |
 |---|---|
 | PyPI | `0.1.0` to `0.2.3` published through trusted publishing (`.github/workflows/release.yml`, environment `pypi`); 0.2.3 checked with a clean install, including the Windows encoding fixes under a simulated Windows code page |
-| `main` | `3d75d7b`, version 0.2.3 (pull requests #1 to #6 merged); CI green on Ubuntu, Windows and macOS |
+| `main` | `9283bb4`, version 0.2.4 (pull requests #1 to #7 merged); CI green on Ubuntu, Windows (3.13, 3.14) and macOS |
 | Working branch | `ccr-3689a9dc-k0oyq3`, even with `main` apart from this file |
 | Tests | 85 pass, 1 skipped here (live API test, opt in with `SEIVINGS_LIVE=1`); CI runs Ubuntu (3.10, 3.13), Windows and macOS (3.13) |
 | Local engine (default) | RapidOCR: 1.5% of words missed on real UI screenshots (Tesseract 9.1%); reads checkbox, radio and switch state (97% on 90 controls, 0 false marks on 34 traps) |
@@ -57,7 +57,7 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 
 - 0.2.3 (pull request #6, on PyPI): the hook reads Claude Code's JSON as UTF-8 (on Windows a path with an accent was mangled and the image skipped); piped output is UTF-8 (on Windows `/seivings:paste` garbled Spanish); rule matching accepts Windows path forms. Controls: a switch whose knob OCR reads as a letter is found (Arial); a zero inside a sentence is never a ticked box (Consolas slashed zero). README install commands fixed (the old one used an option that does not exist).
 
-- 0.2.4 (branch): `seivings -c` (`--copy`) swaps the screenshot on the clipboard for its text in one command, writing Unicode straight to the clipboard (Windows API, pbcopy, wl-copy or xclip), so no console encoding is involved. Text with a `review` or `keep_original` verdict is never copied, so the image stays. README section for claude.ai.
+- 0.2.4 (pull request #7, merged; release pending): `seivings -c` (`--copy`) swaps the screenshot on the clipboard for its text in one command, writing Unicode straight to the clipboard (Windows API, pbcopy, wl-copy or xclip), so no console encoding is involved. Text with a `review` or `keep_original` verdict is never copied, so the image stays. README section for claude.ai.
 
 ## 05 What failed + why
 

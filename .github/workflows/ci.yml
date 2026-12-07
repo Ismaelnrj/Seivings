@@ -37,3 +37,24 @@ jobs:
       - name: Benchmark
         if: runner.os == 'Linux'
         run: python benchmarks/bench.py
+
+  web:
+    # The web page must read screenshots like the Python package does.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Seivings and Playwright
+        run: |
+          pip install -e .
+          npm install --no-save --no-audit --no-fund --prefix web playwright@1.63.0
+          web/node_modules/.bin/playwright install --with-deps chromium
+      - name: Check the web page against the Python package
+        env:
+          NODE_PATH: ${{ github.workspace }}/web/node_modules
+        run: python web/check.py

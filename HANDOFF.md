@@ -6,6 +6,8 @@ Session handoff for Seivings. Read this first; update it at the end of every wor
 
 **Audience (owner, 2026-12-06): people using Claude Code and people using claude.ai chat in a browser.** They should not have to install Claude Code.
 
+**The owner's vision (2026-12-07):** people paste a screenshot into Claude Code or claude.ai and, following rules they set, it is read through Seivings automatically. Conversion must happen before the image reaches Claude (once Claude has the image, the tokens are spent), so the automatic part is a helper in front of Claude: a browser extension for claude.ai (chat and Claude Code on the web), the plugin for files in Claude Code. `seivings -c` is the manual bridge and the quality test, not the product.
+
 **Decisions (owner, 2026-12-06):** the repository stays public (PyPI already publishes the full source, and the plugin installs from GitHub); copying is limited by the FSL license and by keeping the tuning screenshots private (never committed). Trademark for "Seivings": later, only if it grows. Money: owner wants a plan before anything else; the advice given is in 06.
 
 Reduce the tokens AI models spend on screenshots, images, PDFs and documents by turning them into compact text or code that keeps the **whole picture** (layout, state such as which toggle is on, chart data, diagrams), not only the words. Free for now; charge later only once people pay for something proven.
@@ -81,6 +83,7 @@ Wrong assumptions, ruled out with evidence. Do not retry them.
 | The plugin saves what the command line reports (92%) | In real Claude Code the old hook saved 52%: its own note and Claude Code's line numbers cost tokens. Measure end to end, per API call |
 | A redirecting hook slips past Read deny rules | In 2.1.337 deny rules were checked before the hook; ask rules were not, and the old hook skipped them |
 | A hook's `updatedInput` alone is enough | In auto mode Claude Code can deny a changed call unless the hook also returns `permissionDecision: allow` |
+| A Claude Code hook can swap a pasted image for text | Hooks docs checked 2026-12-07: UserPromptSubmit input has only the prompt text, it cannot replace the prompt (only add context), and `suppressOriginalPrompt` just hides the text from the block message. No hook sees pasted images. `/seivings:paste` stays the way in Claude Code |
 | A Claude API key can be saved as a network secret | Network secrets never apply to api.anthropic.com; only an environment variable works, and only new sessions see it |
 | Tests on Linux predict Windows | Windows fonts (Arial, Consolas) broke two control tests and its code page broke the hook and piped output; only a Windows CI run showed it |
 | Every misread control needs a wide gap before it | Lost two tightly spaced radio groups ("Size: (*) S ( ) M"); only the digit zero needs the rule |

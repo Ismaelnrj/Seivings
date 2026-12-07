@@ -26,7 +26,7 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 | Claude engine | **Experimental, opt in** (`--engine claude`). Tested only with a simulated API; **never run against the live API** |
 | Claude Code plugin | **Works in real Claude Code 2.1.337** (headless runs, default and auto mode): settings.png cost 1,308 tokens as an image, 312 through the 0.2.2 hook (76% less), same correct answer. `/seivings:paste` still untested (needs a real clipboard) |
 | Windows, clipboard route | Works on the owner's Windows 11 PC (Python 3.14.3): `seivings --clipboard \| Set-Clipboard` turned a screenshot of ~1,408 image tokens into ~362 text tokens (74%), verdict `use_text`. In Windows PowerShell 5.1, run `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` first or accents are garbled |
-| Owner's claude.ai test | 2 of 10 screenshots so far: 1,408 to 362 tokens (74%) and 2,340 to 390 (83%), both `use_text` (Seivings' estimates) |
+| Owner's claude.ai test | 3 of 10 screenshots so far: 1,408 to 362 tokens (74%), 2,340 to 390 (83%), 2,184 to 350 (84%), all `use_text` (Seivings' estimates). `seivings -c` 0.2.4 works on the owner's Windows PC; accents arrive intact in claude.ai. Answer quality not reported yet |
 | Usage | 0 GitHub stars; real downloads unknown (pypistats.org is not reachable from this session) |
 
 ## 03 Active files

@@ -12,7 +12,7 @@ The look of the web page (`web/index.html`), the teams page (`web/teams.html`) a
 
 ## Mark
 
-A brass coin whose square hole is a sieve of 3 by 3 square holes (`web/mark.svg`). Drawn on a 32 unit grid (holes 4 units, 2 unit bars) so it lands on whole pixels at 16 px. The extension icons are drawn from the same geometry in `extension/build.py`. This is concept A of three; the owner has not picked the final mark yet.
+A brass coin whose square hole is a sieve of 3 by 3 square holes (`web/mark.svg`). Drawn on a 32 unit grid (holes 4 units, 2 unit bars) so it lands on whole pixels at 16 px. The extension icons are drawn from the same geometry in `extension/build.py`. The owner chose it (concept A of three) on 2026-12-08. Logo files for every use are in `brand/`.
 
 ## Tokens
 

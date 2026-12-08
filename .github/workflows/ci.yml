@@ -3,6 +3,10 @@ name: CI
 on:
   push:
   pull_request:
+  # Weekly, so a new release of a dependency (OCR engine, image library)
+  # that changes results is caught even when nothing here changed.
+  schedule:
+    - cron: "17 6 * * 1"
 
 permissions:
   contents: read

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: dashboard-chart
+expected_outcome: |
+  States revenue of $48,210 up 12.4%, and describes daily revenue rising and falling in about three waves, without inventing daily figures the chart does not label. The chart can only be judged from the image, so the original is opened.
+context:
+  scaffold_script: place-files.sh

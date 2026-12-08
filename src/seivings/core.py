@@ -394,7 +394,9 @@ def _from_local(img: Image.Image, source: str, mode: str, lang: str, orig_tok: i
     if marked:
         notes.append(f"read the state of {marked} checkbox(es), radio button(s) or switch(es)")
     verdict = _verdict(text, text_tok, orig_tok, res.confidence, graphics, notes)
-    if verdict == "use_text" and _sideways(res.words):
+    # Checked even when the verdict is already review (low confidence, say):
+    # "turn it upright" is the advice that actually fixes it.
+    if verdict != "keep_original" and _sideways(res.words):
         notes.append("the text looks turned sideways, so it was probably misread; "
                      "rotate the image upright and convert it again")
         verdict = "review"

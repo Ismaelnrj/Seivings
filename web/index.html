@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seivings</title>
+<meta name="description" content="Turn a screenshot into compact text for Claude, on your own device. Fewer tokens, same answers.">
+<!-- Lets the OCR use several threads (needs a cross origin isolated page). Must load first. -->
+<script src="coi-serviceworker.js"></script>
+<script src="ort/ort.wasm.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #16181d; --muted: #5b6270; --line: #dfe3ea;
+    --accent: #2f5bea; --accent-text: #ffffff; --good: #1d7a46; --warn: #9a6200; --bad: #b42318;
+    --good-bg: #e7f5ed; --warn-bg: #fff4dc; --bad-bg: #fdeceb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111317; --card: #1a1d23; --text: #eceef2; --muted: #a2a9b6; --line: #2d323b;
+      --accent: #7f9cff; --accent-text: #0e1220; --good: #6fd19a; --warn: #f2c063; --bad: #ff8a80;
+      --good-bg: #16301f; --warn-bg: #33270e; --bad-bg: #3a1916;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .tagline { margin: 0 0 20px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 22px 16px; text-align: center; }
+  .drop.over { border-color: var(--accent); }
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 10px; }
+  button, .file { font: inherit; border-radius: 10px; padding: 11px 18px; border: 1px solid var(--line);
+                  background: var(--card); color: var(--text); cursor: pointer; }
+  button.primary, .file { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .file input { display: none; }
+  .hint { color: var(--muted); font-size: 14px; margin: 0; }
+  #status { min-height: 24px; margin: 14px 0 0; color: var(--muted); font-size: 15px; }
+  #result[hidden] { display: none; }
+  #result { margin-top: 16px; }
+  .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
+  .big { font-size: 22px; font-weight: 700; }
+  .badge { font-size: 14px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+  .badge.use_text { color: var(--good); background: var(--good-bg); }
+  .badge.review { color: var(--warn); background: var(--warn-bg); }
+  .badge.keep_original { color: var(--bad); background: var(--bad-bg); }
+  #notes { margin: 0 0 10px; padding-left: 20px; color: var(--muted); font-size: 15px; }
+  #notes:empty { display: none; }
+  textarea { width: 100%; min-height: 220px; resize: vertical; font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace;
+             color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  footer { margin-top: 22px; color: var(--muted); font-size: 14px; }
+  footer p { margin: 6px 0; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Seivings</h1>
+  <p class="tagline">Turn a screenshot into compact text for Claude. Fewer tokens, same answers.</p>
+
+  <section class="card" aria-label="Convert a screenshot">
+    <div class="drop" id="drop">
+      <div class="buttons">
+        <label class="file">Choose a screenshot<input type="file" id="file" accept="image/*"></label>
+        <button type="button" id="paste">Paste</button>
+      </div>
+      <p class="hint" id="hint">Or press Ctrl+V, or drop an image here.</p>
+    </div>
+    <p id="status" role="status" aria-live="polite">Getting ready…</p>
+
+    <div id="result" hidden>
+      <div class="stats">
+        <span class="big" id="saved"></span>
+        <span class="badge" id="verdict"></span>
+      </div>
+      <p class="hint" id="tokens"></p>
+      <ul id="notes"></ul>
+      <textarea id="text" aria-label="The text version of the screenshot" spellcheck="false"></textarea>
+      <div class="actions">
+        <button type="button" class="primary" id="copy">Copy text</button>
+        <button type="button" id="again">Another screenshot</button>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <p><strong>Private:</strong> everything runs on your device. Your image is never uploaded.</p>
+    <p>The first visit downloads the reading models (about 35 MB) once; later visits start right away.</p>
+    <p>This version reads the words in reading order. It does not yet mark checkboxes or switches or describe charts; for those, send the image.</p>
+    <p><a href="https://github.com/Ismaelnrj/Seivings">Seivings</a> · <a href="https://github.com/Ismaelnrj/Seivings/blob/main/LICENSE.md">License (FSL-1.1-ALv2)</a> · <a href="NOTICE.txt">Credits</a></p>
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

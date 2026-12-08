@@ -8,6 +8,10 @@ Session handoff for Seivings. Read this first; update it at the end of every wor
 
 **The owner's vision (2026-12-07):** people paste a screenshot into Claude Code or claude.ai and, following rules they set, it is read through Seivings automatically. Conversion must happen before the image reaches Claude (once Claude has the image, the tokens are spent), so the automatic part is a helper in front of Claude: a browser extension for claude.ai (chat and Claude Code on the web), the plugin for files in Claude Code. `seivings -c` is the manual bridge and the quality test, not the product.
 
+**Guiding principle (owner, 2026-12-08): as few steps and as little friction as possible**, so people love it, use it and pay for it. Steps the user adds per screenshot today: Claude Code plugin 0 (files Claude reads); `seivings -c` +1; web page +3 (open, choose, copy); a claude.ai browser extension would be 0. Biggest one-time friction: installing Python and 430 MB for the command line.
+
+**Phones (owner, 2026-12-07): must work too.** Seivings cannot run on a phone today, and the Claude phone apps accept no extensions. Proposed (not decided): build the browser OCR core once and ship it first as a web page that works on any phone or computer (share or paste a screenshot, copy the text, paste into Claude), then wrap the same core as the claude.ai extension. Competition on phones: built-in text copy (iPhone Live Text, Google Lens) already extracts words for free; Seivings must win on layout, control states and the verdict.
+
 **Decisions (owner, 2026-12-06):** the repository stays public (PyPI already publishes the full source, and the plugin installs from GitHub); copying is limited by the FSL license and by keeping the tuning screenshots private (never committed). Trademark for "Seivings": later, only if it grows. Money: owner wants a plan before anything else; the advice given is in 06.
 
 Reduce the tokens AI models spend on screenshots, images, PDFs and documents by turning them into compact text or code that keeps the **whole picture** (layout, state such as which toggle is on, chart data, diagrams), not only the words. Free for now; charge later only once people pay for something proven.
@@ -18,15 +22,17 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 
 | Item | State |
 |---|---|
-| PyPI | `0.1.0` to `0.2.3` published through trusted publishing (`.github/workflows/release.yml`, environment `pypi`); 0.2.3 checked with a clean install, including the Windows encoding fixes under a simulated Windows code page |
-| `main` | `3d75d7b`, version 0.2.3 (pull requests #1 to #6 merged); CI green on Ubuntu, Windows and macOS |
+| PyPI | `0.1.0` to `0.2.4` published through trusted publishing (`.github/workflows/release.yml`, environment `pypi`); 0.2.4 checked with a clean install, including the Windows encoding fixes under a simulated Windows code page |
+| `main` | `9283bb4`, version 0.2.4 (pull requests #1 to #7 merged); CI green on Ubuntu, Windows (3.13, 3.14) and macOS |
 | Working branch | `ccr-3689a9dc-k0oyq3`, even with `main` apart from this file |
 | Tests | 85 pass, 1 skipped here (live API test, opt in with `SEIVINGS_LIVE=1`); CI runs Ubuntu (3.10, 3.13), Windows and macOS (3.13) |
 | Local engine (default) | RapidOCR: 1.5% of words missed on real UI screenshots (Tesseract 9.1%); reads checkbox, radio and switch state (97% on 90 controls, 0 false marks on 34 traps) |
 | Claude engine | **Experimental, opt in** (`--engine claude`). Tested only with a simulated API; **never run against the live API** |
 | Claude Code plugin | **Works in real Claude Code 2.1.337** (headless runs, default and auto mode): settings.png cost 1,308 tokens as an image, 312 through the 0.2.2 hook (76% less), same correct answer. `/seivings:paste` still untested (needs a real clipboard) |
 | Windows, clipboard route | Works on the owner's Windows 11 PC (Python 3.14.3): `seivings --clipboard \| Set-Clipboard` turned a screenshot of ~1,408 image tokens into ~362 text tokens (74%), verdict `use_text`. In Windows PowerShell 5.1, run `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` first or accents are garbled |
-| Owner's claude.ai test | 2 of 10 screenshots so far: 1,408 to 362 tokens (74%) and 2,340 to 390 (83%), both `use_text` (Seivings' estimates) |
+| Owner's claude.ai test | 4 of 10 screenshots so far: 74%, 83%, 84%, 77% fewer tokens (Seivings' estimates), all `use_text`. Answer quality: 4 of 4 as good as with the image (owner: the 4th matched the screenshot exactly). `seivings -c` 0.2.4 works on the owner's Windows PC; accents arrive intact |
+| Web page (`web/`) | Version 1 built and tested, **not published**: in-browser OCR, reading order, token estimate, verdicts incl. chart detection. Same verdict as Python on 70 of 71 images, text 97.6% identical at the median; 1.3 to 2.5 s per screenshot with 4 threads in desktop Chromium (coi-serviceworker gives threads on GitHub Pages). Phone speed not measured. Not ported: control marks, code mode. CI job `web` checks it against Python on every push. Publishing: manual workflow `pages.yml`, needs the owner to turn on Pages (Settings, Pages, Source: GitHub Actions) |
+| Seivings skill (`plugin/skills/seivings`) | Measured with skill-creator, 2 rounds. Round 1 (long SKILL.md, 3 tasks): +631 tokens on average, 2x slower. Round 2 (SKILL.md halved; chart and appearance questions go straight to the image; 5 tasks incl. 5 retina screenshots and a 3-page scanned contract): 83,734 vs 91,540 tokens (-8.5%), 39.7 s vs 47.3 s, all factual checks pass in both; biggest savings on the multi-image tasks (-16,340 on 5 screenshots, -10,140 on the contract). Found: text cannot show signatures or stamps, so the skill now sends such questions to that page; round 3 check on the contract: it opened only page 3, caught the missing signatures, 86,945 tokens vs 94,092 without the skill. One run per configuration; differences under ~3,000 tokens are noise. Test cases in `evals/` |
 | Usage | 0 GitHub stars; real downloads unknown (pypistats.org is not reachable from this session) |
 
 ## 03 Active files
@@ -57,7 +63,7 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 
 - 0.2.3 (pull request #6, on PyPI): the hook reads Claude Code's JSON as UTF-8 (on Windows a path with an accent was mangled and the image skipped); piped output is UTF-8 (on Windows `/seivings:paste` garbled Spanish); rule matching accepts Windows path forms. Controls: a switch whose knob OCR reads as a letter is found (Arial); a zero inside a sentence is never a ticked box (Consolas slashed zero). README install commands fixed (the old one used an option that does not exist).
 
-- 0.2.4 (branch): `seivings -c` (`--copy`) swaps the screenshot on the clipboard for its text in one command, writing Unicode straight to the clipboard (Windows API, pbcopy, wl-copy or xclip), so no console encoding is involved. Text with a `review` or `keep_original` verdict is never copied, so the image stays. README section for claude.ai.
+- 0.2.4 (pull request #7, on PyPI): `seivings -c` (`--copy`) swaps the screenshot on the clipboard for its text in one command, writing Unicode straight to the clipboard (Windows API, pbcopy, wl-copy or xclip), so no console encoding is involved. Text with a `review` or `keep_original` verdict is never copied, so the image stays. README section for claude.ai.
 
 ## 05 What failed + why
 
@@ -88,6 +94,7 @@ Wrong assumptions, ruled out with evidence. Do not retry them.
 | Tests on Linux predict Windows | Windows fonts (Arial, Consolas) broke two control tests and its code page broke the hook and piped output; only a Windows CI run showed it |
 | Every misread control needs a wide gap before it | Lost two tightly spaced radio groups ("Size: (*) S ( ) M"); only the digit zero needs the rule |
 | The README's `/plugin install ... --marketplace` line works | No such option; verified commands are `claude plugin marketplace add Ismaelnrj/Seivings` and `claude plugin install seivings@seivings` |
+| A skill saves tokens on every screenshot | Measured: on one small screenshot it is break-even, because the skill's own instructions cost about what the image would. It pays from the second image, on large images and PDFs, and over long conversations. The plugin hook has no such overhead |
 | Green CI on macOS meant the OCR tests ran there | 42 of 90 tests skipped: the test renderer did not search `/System/Library/Fonts`. Fixed; macOS now runs 87 like Windows. Read the skip list, not only the status |
 | The plugin reaches web users | claude.ai chat has no hooks, and images pasted into any chat (claude.ai or Claude Code on the web) are never files a hook can see. Web users need conversion before the paste: the clipboard command today, a browser extension later |
 | The owner will install Claude Code for the Windows test | They will not; the audience must not need it either |
@@ -113,4 +120,6 @@ Order revised after a second look on 2026-12-05: the Claude engine is opt in, so
 
 **Money plan (advice given 2026-12-06, not yet decided):** nothing to sell until people use it. The paid product to aim for is Seivings Pro: hosted whole picture transforms (Claude engine on Haiku 5.5, usage capped) as a monthly subscription. It runs on the owner's server, so it cannot be copied, and it needs the Claude engine live check (5) first. Side income: commercial licenses for companies that build Seivings into a product they sell (the FSL requires the owner's permission), GitHub Sponsors (small). Money test: offer Pro pre orders once about 100 people use the free tool weekly; build it only if at least 5 pay within 30 days. Biggest risk: Anthropic lowering image token costs or adding its own compression. Note: the FSL lets companies use Seivings internally for free, so licenses alone will not bring money.
 
-Parked (decide later): restoring "¡" (proposal reviewed: 1 to 2 days, weak at 14 px text); turning sideways text upright automatically (two extra OCR runs, only when the check fires); a repeatable `claude plugin eval` suite from the headless runs in this session; hosted service and other money ideas (test with pre orders first); shrinking images that cannot become text.
+**Recommended next build:** the claude.ai browser extension (Chrome and Edge first), reusing `web/ocr.js` and `web/text.js`: a pasted screenshot becomes text automatically with a small undo, nothing to install but the extension, covering claude.ai chat and Claude Code on the web. First risk to settle: whether the claude.ai message box lets an extension swap a pasted image reliably. Then a share to Seivings flow for phones (Android share target, iPhone Shortcut).
+
+Parked (decide later): a Node based hook so the plugin needs no Python (smaller install); a paste-as-text hotkey for desktop apps; optimizing the skill's description with skill-creator's run_loop; restoring "¡" (proposal reviewed: 1 to 2 days, weak at 14 px text); turning sideways text upright automatically (two extra OCR runs, only when the check fires); a repeatable `claude plugin eval` suite from the headless runs in this session; hosted service and other money ideas (test with pre orders first); shrinking images that cannot become text.

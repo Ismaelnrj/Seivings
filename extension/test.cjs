@@ -109,12 +109,12 @@ async function settle(page) {
   results.mixedClipboard = await settle(page);
   await page.close();
 
-  const [worker] = context.serviceWorkers();
+  const worker = context.serviceWorkers().find((w) => w.url().startsWith("chrome-extension://"));
   if (worker) await worker.evaluate(() => chrome.storage.local.set({ enabled: false }));
   page = await fresh();
   await paste(page, path.join(fixtures, "chat.png"));
   results.disabled = await settle(page);
-  if (worker) results.stats = await worker.evaluate(() => chrome.storage.local.get("stats"));
+  if (worker) results.stats = await worker.evaluate(() => chrome.storage.local.get(["stats", "lastPaste"]));
 
   await context.close();
   fs.rmSync(profile, { recursive: true, force: true });

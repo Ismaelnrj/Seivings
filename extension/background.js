@@ -24,3 +24,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     .then(reply, (err) => reply({ error: String(err?.message || err) }));
   return true; // reply comes later
 });
+
+// Chrome adds content scripts only to pages opened after an install or an
+// update. Start Seivings in claude.ai tabs that are already open, so nobody
+// has to reload them.
+chrome.runtime.onInstalled.addListener(async () => {
+  const tabs = await chrome.tabs.query({ url: "https://claude.ai/*" });
+  for (const tab of tabs) {
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }).catch(() => {});
+  }
+});

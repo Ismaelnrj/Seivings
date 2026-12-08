@@ -16,7 +16,15 @@ chrome.storage.onChanged.addListener((changes) => {
 const editorOf = (el) => el?.closest?.('[contenteditable="true"], [contenteditable=""], textarea');
 
 // Runs at document_start, so this capture listener on window is registered
-// before any of claude.ai's own code and sees every paste first.
+// before any of claude.ai's own code and sees every paste first. After an
+// install or update the background also starts a copy in open tabs. The
+// newest copy takes over: it tells older ones, through the page itself
+// (which every copy shares), to stop listening.
+const SELF = Math.random().toString(36).slice(2);
+document.addEventListener("seivings-takeover", (e) => {
+  if (e.detail !== SELF) window.removeEventListener("paste", onPaste, true);
+});
+document.dispatchEvent(new CustomEvent("seivings-takeover", { detail: SELF }));
 window.addEventListener("paste", onPaste, true);
 
 // What happened at the last paste, shown in the extension's window, so a
@@ -35,6 +43,12 @@ function screenshotIn(dt) {
 }
 
 async function onPaste(e) {
+  // After an update, the previous copy of this script is cut off from the
+  // extension; it steps aside and leaves the paste to the new copy.
+  if (!chrome.runtime?.id) {
+    window.removeEventListener("paste", onPaste, true);
+    return;
+  }
   if (reinjecting) return;
   const dt = e.clipboardData;
   if (!dt) return;

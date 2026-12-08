@@ -13,43 +13,81 @@ chrome.storage.onChanged.addListener((changes) => {
   if (changes.enabled) enabled = changes.enabled.newValue;
 });
 
-const editorOf = (el) => el?.closest?.('[contenteditable="true"], textarea');
+const editorOf = (el) => el?.closest?.('[contenteditable="true"], [contenteditable=""], textarea');
 
-window.addEventListener("paste", onPaste, true); // capture: before claude.ai sees it
+// Runs at document_start, so this capture listener on window is registered
+// before any of claude.ai's own code and sees every paste first.
+window.addEventListener("paste", onPaste, true);
+
+// What happened at the last paste, shown in the extension's window, so a
+// problem can be described in one line. Metadata only, never the content.
+function note(action, extra = {}) {
+  chrome.storage.local.set({ lastPaste: { time: Date.now(), page: location.pathname.split("/")[1] || "home", action, ...extra } });
+}
+
+// The screenshot, from the clipboard's file list or, when Chrome only lists
+// it as an item, from the items.
+function screenshotIn(dt) {
+  const files = [...dt.files];
+  const fromItems = [...(dt.items || [])].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);
+  const all = files.length ? files : fromItems;
+  return { all, images: all.filter((f) => f.type.startsWith("image/")) };
+}
 
 async function onPaste(e) {
-  if (!enabled || reinjecting || Date.now() < bypassUntil) return;
+  if (reinjecting) return;
   const dt = e.clipboardData;
   if (!dt) return;
-  const images = [...dt.files].filter((f) => f.type.startsWith("image/"));
+  const { all, images } = screenshotIn(dt);
+  const types = [...dt.types].join(", ");
+  if (!images.length) return; // ordinary text pastes are not recorded
+  if (!enabled) return note("ignored: Seivings is switched off", { types });
+  if (Date.now() < bypassUntil) return note("passed through: image requested", { types });
   // One screenshot and nothing else. Copied web content (text with images)
   // and several files are left to claude.ai.
-  if (images.length !== 1 || dt.files.length !== 1 || (dt.getData("text/plain") || "").trim()) return;
-  const editor = editorOf(e.target);
-  if (!editor) return;
+  if (images.length !== 1 || all.length !== 1) return note(`ignored: ${all.length} files pasted`, { types });
+  if ((dt.getData("text/plain") || "").trim()) return note("ignored: the clipboard also holds text", { types });
+  const editor = editorOf(e.target) || editorOf(document.activeElement);
+  if (!editor) return note("ignored: not pasted into a message box", { types, target: e.target?.tagName || "?" });
   e.preventDefault();
   e.stopImmediatePropagation();
 
   const file = images[0];
   const toast = Toast.show("Seivings is reading the screenshot…");
+  const t0 = performance.now();
   try {
     const res = await chrome.runtime.sendMessage({ type: "seivings-convert", dataUrl: await dataUrl(file) });
     if (!res || res.error) throw new Error(res?.error || "no answer");
+    const seconds = ((performance.now() - t0) / 1000).toFixed(1);
     if (res.verdict !== "use_text") {
       keepImage(editor, file);
       toast.set(`Kept the image: ${firstNote(res)} If it didn't appear, press Ctrl+V again.`, { image: false });
-      return;
+      return note(`kept the image (${res.verdict})`, { types, seconds });
     }
-    insertText(editor, `${HEADER}\n${res.text}`);
+    const inserted = insertText(editor, `${HEADER}\n${res.text}`);
     const n = (v) => Math.round(v).toLocaleString();
     toast.set(`${Math.round(res.savedPct)}% fewer tokens: image ~${n(res.originalTokens)}, text ~${n(res.textTokens)}.`, { image: true });
     record(res.originalTokens - res.textTokens);
+    note(`converted to text (${Math.round(res.savedPct)}% fewer tokens)`, { types, seconds, inserted });
   } catch (err) {
     keepImage(editor, file); // never lose the user's screenshot
     toast.set("Seivings could not read it, so the image was pasted. If it didn't appear, press Ctrl+V again.", { image: false });
+    note("error: " + String(err?.message || err).slice(0, 120), { types });
     console.warn("Seivings:", err);
   }
 }
+
+// Once ever, a sign that it is running here.
+chrome.storage.local.get({ greeted: false }).then(({ greeted }) => {
+  if (greeted) return;
+  const show = () => {
+    Toast.show("is on. Paste a screenshot into the message box to try it.").set(
+      "is on. Paste a screenshot into the message box to try it.", { image: false });
+    chrome.storage.local.set({ greeted: true });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", show, { once: true });
+  else show();
+});
 
 function firstNote(res) {
   const note = (res.notes && res.notes[0]) || "the text would lose something.";
@@ -97,8 +135,10 @@ function insertText(editor, text) {
   const dt = new DataTransfer();
   dt.setData("text/plain", text);
   synthPaste(editor, dt);
+  if ((editor.value ?? editor.textContent) !== before) return "paste";
   // If the editor ignored a synthetic paste, type the text in instead.
-  if ((editor.value ?? editor.textContent) === before) document.execCommand("insertText", false, text);
+  document.execCommand("insertText", false, text);
+  return (editor.value ?? editor.textContent) !== before ? "typed" : "failed";
 }
 
 async function record(saved) {

@@ -10,8 +10,13 @@ but to Claude, as before.
 1. Unzip `seivings-extension.zip` into a folder you keep.
 2. Open `chrome://extensions`, turn on **Developer mode** (top right), click
    **Load unpacked** and choose that folder.
-3. Open claude.ai, take a screenshot (Windows: Win+Shift+S; Mac: Cmd+Ctrl+Shift+4)
-   and press Ctrl+V (Cmd+V) in the message box.
+3. Reload any claude.ai tab that was already open (F5): Chrome only adds an
+   extension to pages opened after it was installed. A note says Seivings is on.
+4. Take a screenshot (Windows: Win+Shift+S; Mac: Cmd+Ctrl+Shift+4) and press
+   Ctrl+V (Cmd+V) in the message box.
+
+If nothing happens, click the extension's icon: **Last paste on claude.ai**
+says what it saw and why it did or did not convert.
 
 A small note in the corner says how many tokens it saved. **Use the image
 instead** brings the image back: press Ctrl+Z to remove the text, then Ctrl+V.

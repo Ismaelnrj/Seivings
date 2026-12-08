@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seivings for teams</title>
+<meta name="description" content="Cut what your AI spends on screenshots: Seivings turns them into compact text on your own machines.">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #16181d; --muted: #5b6270; --line: #dfe3ea;
+    --accent: #2f5bea; --accent-text: #ffffff; --good: #1d7a46; --good-bg: #e7f5ed;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111317; --card: #1a1d23; --text: #eceef2; --muted: #a2a9b6; --line: #2d323b;
+      --accent: #7f9cff; --accent-text: #0e1220; --good: #6fd19a; --good-bg: #16301f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 16px 56px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 0 0 10px; }
+  .lead { color: var(--muted); font-size: 18px; margin: 0 0 22px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin: 0 0 16px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+  label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+  input, select { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 15px; color: var(--text); margin-top: 6px; }
+  .check input { width: auto; }
+  .result { margin-top: 16px; padding: 14px 16px; border-radius: 10px; background: var(--good-bg); color: var(--good); }
+  .result .big { font-size: 28px; font-weight: 700; display: block; }
+  ul { margin: 6px 0 0; padding-left: 20px; }
+  li { margin: 4px 0; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .cta { display: inline-block; margin-top: 10px; background: var(--accent); color: var(--accent-text); text-decoration: none; font-weight: 600; border-radius: 10px; padding: 11px 18px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  td { padding: 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:last-child { text-align: right; font-weight: 600; white-space: nowrap; padding-left: 12px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cut what your AI spends on screenshots</h1>
+  <p class="lead">A screenshot costs an AI model 1,200 to 4,800 tokens every time it reads it. The words on it usually cost 100 to 400. Seivings turns screenshots into compact text on your own machines, and keeps the image whenever the text would lose something.</p>
+
+  <section class="card" aria-labelledby="calc">
+    <h2 id="calc">What would your team save?</h2>
+    <div class="grid">
+      <div><label for="shots">Screenshots sent to AI per day</label><input id="shots" type="number" min="0" step="50" value="1000"></div>
+      <div><label for="size">Typical screenshot</label>
+        <select id="size">
+          <option value="1196">Laptop, 1280 x 720 (~1,196 tokens)</option>
+          <option value="2691" selected>Full HD, 1920 x 1080 (~2,691 tokens)</option>
+          <option value="3822">Phone, 1170 x 2532 (~3,822 tokens)</option>
+          <option value="4698">Retina laptop, 2560 x 1600 (~4,698 tokens)</option>
+        </select></div>
+      <div><label for="model">Model that reads them</label>
+        <select id="model">
+          <option value="8">Claude Fable 5.2 ($8 per million input tokens)</option>
+          <option value="4" selected>Claude Opus 5.5 ($4)</option>
+          <option value="2">Claude Sonnet 5.5 ($2)</option>
+          <option value="0.1">Claude Haiku 5.5 ($0.10)</option>
+        </select></div>
+      <div><label for="reads">Times each screenshot is read</label><input id="reads" type="number" min="1" step="1" value="1">
+        <span class="muted">1 for a single question; agents and long chats send it again at every step.</span></div>
+      <div><label for="share">Share of screenshots that are mostly text</label><input id="share" type="number" min="0" max="100" step="5" value="70">
+        <span class="muted">Percent. Charts and photos stay images.</span></div>
+      <div><label>&nbsp;</label><span class="check"><input id="cache" type="checkbox" checked><span>Repeat reads use prompt caching (10% of the price)</span></span></div>
+    </div>
+    <div class="result" role="status" aria-live="polite">
+      <span class="big" id="dollars"></span>
+      <span id="detail"></span>
+    </div>
+    <p class="muted">How it is worked out: screenshots per day x 30 x share that is text x image tokens x 80% saved per converted screenshot x reads (repeat reads at 10% with caching) x the model's list price. 80% is the middle of what we measured on everyday screenshots (74% to 84%); on our test set it was 89% to 99%. Your own screenshots decide the real number; a pilot measures it.</p>
+  </section>
+
+  <section class="card">
+    <h2>What we have measured</h2>
+    <table>
+      <tr><td>Tokens saved per text screenshot, everyday screenshots on Windows</td><td>74% to 84%</td></tr>
+      <tr><td>Tokens saved per screenshot, test set of chats, docs, code and forms</td><td>89% to 99%</td></tr>
+      <tr><td>Tokens a screenshot adds to a Claude Code conversation, with the Seivings plugin</td><td>76% fewer</td></tr>
+      <tr><td>Answers as good as with the image, first real questions in claude.ai</td><td>4 of 4</td></tr>
+      <tr><td>Time to read a screenshot on a laptop</td><td>about 1 to 3 s</td></tr>
+    </table>
+    <p class="muted">When a screenshot holds a chart, switches whose state matters, a signature or low confidence, Seivings keeps the image rather than guess.</p>
+  </section>
+
+  <section class="card">
+    <h2>Ways to use it</h2>
+    <ul>
+      <li><strong>In your pipelines:</strong> a Python library and command line (<code>pip install seivings</code>) for tickets, QA runs, agents and document flows.</li>
+      <li><strong>For staff using claude.ai:</strong> a Chrome extension that turns pasted screenshots into text automatically, deployable to the whole team.</li>
+      <li><strong>For developers:</strong> a Claude Code plugin and skill.</li>
+    </ul>
+    <p class="muted">Private by design: Seivings runs on your own machines. Your screenshots are never sent to us.</p>
+  </section>
+
+  <section class="card">
+    <h2>A 30 day pilot</h2>
+    <ul>
+      <li>We set Seivings up in your workflow.</li>
+      <li>We tune it on your real screenshots.</li>
+      <li>You get a report of the tokens and money saved.</li>
+    </ul>
+    <p id="price">Pilot price: <strong>__PILOT_PRICE__</strong>. If it does not save you more than it costs, you do not pay.</p>
+    <a class="cta" id="contact" href="https://github.com/Ismaelnrj/Seivings/issues/new?title=Pilot%20request">Ask for a pilot</a>
+  </section>
+
+  <p class="muted"><a href="./">Try Seivings on a screenshot</a> · <a href="https://github.com/Ismaelnrj/Seivings">Seivings on GitHub</a> · Prices are Anthropic's list prices per million input tokens.</p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const money = (v) => "$" + Math.round(v).toLocaleString("en-US");
+  function update() {
+    const shots = Math.max(0, +$("shots").value || 0);
+    const tokens = +$("size").value;
+    const price = +$("model").value;
+    const reads = Math.max(1, +$("reads").value || 1);
+    const share = Math.min(100, Math.max(0, +$("share").value || 0)) / 100;
+    const factor = 1 + (reads - 1) * ($("cache").checked ? 0.1 : 1);
+    const saved = shots * 30 * share * tokens * 0.8 * factor;
+    const dollars = (saved / 1e6) * price;
+    $("dollars").textContent = `${money(dollars)} a month`;
+    $("detail").textContent = `${Math.round(saved / 1e6).toLocaleString("en-US")} million tokens a month, ${money(dollars * 12)} a year.`;
+  }
+  for (const id of ["shots", "size", "model", "reads", "share", "cache"]) $(id).addEventListener("input", update);
+  update();
+</script>
+</body>
+</html>

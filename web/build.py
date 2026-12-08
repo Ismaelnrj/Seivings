@@ -21,7 +21,7 @@ WEB = Path(__file__).resolve().parent
 DIST = WEB / "dist"
 ORT_WEB = "onnxruntime-web@1.31.1"
 COI = "coi-serviceworker@0.1.7"
-STATIC = ["index.html", "app.js", "ocr.js", "text.js"]
+STATIC = ["index.html", "app.js", "ocr.js", "text.js", "teams.html"]
 MODELS = {"det.onnx": "PP-OCRv6_det_small.onnx", "rec.onnx": "PP-OCRv6_rec_small.onnx"}
 
 NOTICE = """Seivings web page

@@ -21,25 +21,28 @@ FILES = ["manifest.json", "background.js", "content.js", "offscreen.html", "offs
 
 
 def icons(dest: Path) -> None:
-    """A simple mark: a white S on the Seivings blue."""
-    from PIL import Image, ImageDraw, ImageFont
+    """The Seivings mark: a brass coin whose square hole is a sieve (3 x 3 square holes).
+    Drawn on a 32 unit grid so the holes land on whole pixels at 16 px."""
+    from PIL import Image, ImageDraw
 
     (dest / "icons").mkdir(parents=True, exist_ok=True)
-    for size in (16, 48, 128):
-        big = 512
+    brass = (201, 154, 53, 255)
+    # 128 px keeps 16 px of clear space on each side, as the Chrome Web Store asks.
+    for size, pad in ((16, 0), (32, 0), (48, 0), (128, 16)):
+        unit = 32  # supersampling: one grid unit of the 32 grid is `unit` pixels per output pixel scale
+        art = size - 2 * pad
+        big = art * unit
         img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        d.rounded_rectangle((0, 0, big - 1, big - 1), radius=110, fill=(47, 91, 234, 255))
-        font = None
-        for name in ("DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "arialbd.ttf"):
-            try:
-                font = ImageFont.truetype(name, 360)
-                break
-            except OSError:
-                continue
-        font = font or ImageFont.load_default(360)
-        d.text((big / 2, big / 2 + 10), "S", font=font, fill="white", anchor="mm")
-        img.resize((size, size), Image.LANCZOS).save(dest / "icons" / f"{size}.png")
+        d.ellipse((0, 0, big - 1, big - 1), fill=brass)
+        k = big / 32
+        for i in range(3):
+            for j in range(3):
+                x, y = (8 + 6 * i) * k, (8 + 6 * j) * k
+                d.rectangle((x, y, x + 4 * k - 1, y + 4 * k - 1), fill=(0, 0, 0, 0))
+        out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        out.paste(img.resize((art, art), Image.LANCZOS), (pad, pad))
+        out.save(dest / "icons" / f"{size}.png")
 
 
 def main() -> int:
@@ -53,6 +56,9 @@ def main() -> int:
         shutil.copy(HERE / name, DIST / name)
     for name in ("ocr.js", "text.js"):
         shutil.copy(ROOT / "web" / name, DIST / name)
+    (DIST / "fonts").mkdir()
+    for name in web.FONTS:
+        shutil.copy(ROOT / "web" / "fonts" / name, DIST / "fonts" / name)
     (DIST / "NOTICE.txt").write_text(web.NOTICE.replace("Seivings web page", "Seivings for Chrome")
                                      .replace("- coi-serviceworker (https://github.com/gzuidhof/coi-serviceworker), MIT License.\n", ""),
                                      encoding="utf-8")

@@ -21,7 +21,8 @@ WEB = Path(__file__).resolve().parent
 DIST = WEB / "dist"
 ORT_WEB = "onnxruntime-web@1.31.1"
 COI = "coi-serviceworker@0.1.7"
-STATIC = ["index.html", "app.js", "ocr.js", "text.js", "teams.html"]
+STATIC = ["index.html", "app.js", "ocr.js", "text.js", "teams.html", "site.css", "mark.svg"]
+FONTS = ["archivo.woff2", "OFL.txt"]
 MODELS = {"det.onnx": "PP-OCRv6_det_small.onnx", "rec.onnx": "PP-OCRv6_rec_small.onnx"}
 
 NOTICE = """Seivings web page
@@ -34,6 +35,8 @@ It includes:
   RapidOCR (https://github.com/RapidAI/RapidOCR), Apache License 2.0.
 - ONNX Runtime Web (https://github.com/microsoft/onnxruntime), MIT License.
 - coi-serviceworker (https://github.com/gzuidhof/coi-serviceworker), MIT License.
+- The Archivo typeface (https://github.com/Omnibus-Type/Archivo), SIL Open Font
+  License 1.1: fonts/OFL.txt.
 """
 
 
@@ -73,6 +76,9 @@ def main() -> int:
 
     for name in STATIC:
         shutil.copy(WEB / name, DIST / name)
+    (DIST / "fonts").mkdir()
+    for name in FONTS:
+        shutil.copy(WEB / "fonts" / name, DIST / "fonts" / name)
     # The version names the model cache, so a new release refreshes it.
     html = (DIST / "index.html").read_text(encoding="utf-8")
     html = html.replace('<script src="coi-serviceworker.js"></script>',

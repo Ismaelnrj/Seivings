@@ -57,11 +57,16 @@ function show(res, seconds) {
   $("saved").textContent = res.verdict === "keep_original" ? "Send the image" : `${Math.round(res.savedPct)}% fewer tokens`;
   $("verdict").textContent = VERDICTS[res.verdict];
   $("verdict").className = `badge ${res.verdict}`;
-  $("tokens").textContent = `Image ~${n(res.originalTokens)} tokens, text ~${n(res.textTokens)} tokens.`;
+  $("imageTokens").textContent = `~${n(res.originalTokens)} tokens`;
+  $("textTokens").textContent = `~${n(res.textTokens)} tokens`;
+  // The text bar starts as long as the image bar and shrinks to its share: the one animation on the page.
+  const share = res.originalTokens > 0 ? Math.min(1, res.textTokens / res.originalTokens) : 1;
+  $("textBar").style.setProperty("--w", "100%");
   $("notes").replaceChildren(...res.notes.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
   $("text").value = res.text;
   $("copy").disabled = !res.text;
   $("result").hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => $("textBar").style.setProperty("--w", `${(share * 100).toFixed(1)}%`)));
   if (touch) $("result").scrollIntoView({ behavior: "smooth", block: "start" });
   status(`Read in ${seconds.toFixed(1)} s.` + (res.verdict === "use_text" ? " Copy the text and paste it into Claude." : ""));
 }

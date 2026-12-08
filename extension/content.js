@@ -145,12 +145,14 @@ function pasteFile(editor, file) {
 
 function insertText(editor, text) {
   editor.focus();
-  const before = editor.value ?? editor.textContent;
   const dt = new DataTransfer();
   dt.setData("text/plain", text);
-  synthPaste(editor, dt);
-  if ((editor.value ?? editor.textContent) !== before) return "paste";
-  // If the editor ignored a synthetic paste, type the text in instead.
+  // An editor that takes a paste says so by cancelling its default action,
+  // even when it inserts the text a moment later (claude.ai does). Checking
+  // the content right away instead made the text appear twice.
+  if (synthPaste(editor, dt)) return "paste";
+  // Only if the editor ignored the paste, type the text in instead.
+  const before = editor.value ?? editor.textContent;
   document.execCommand("insertText", false, text);
   return (editor.value ?? editor.textContent) !== before ? "typed" : "failed";
 }

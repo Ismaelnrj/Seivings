@@ -34,7 +34,7 @@ const MOCK = `<!doctype html><meta charset="utf-8"><title>Claude</title>
     const text = e.clipboardData.getData("text/plain");
     if (text) {
       e.preventDefault();
-      box.append(text);
+      setTimeout(() => box.append(text), 50); // claude.ai also inserts a moment later
     }
   });
 </script>`;
@@ -82,7 +82,8 @@ async function settle(page) {
     const page = await context.newPage();
     page.on("console", (m) => { if (m.type() === "warning" || m.type() === "error") results.console = (results.console || []).concat(m.text()); });
     await page.goto("https://claude.ai/new");
-    await page.waitForTimeout(800); // content script attaches at document_idle
+    await page.bringToFront(); // a focused tab, as when a person pastes
+    await page.waitForTimeout(800);
     return page;
   };
 
@@ -119,7 +120,9 @@ async function settle(page) {
   await context.close();
   fs.rmSync(profile, { recursive: true, force: true });
   process.stdout.write(JSON.stringify(results, null, 1) + "\n");
+  const once = (t) => t.split("[Screenshot as text, read by Seivings]").length === 2; // inserted exactly once
   const ok = results.screenshot.text.startsWith("[Screenshot as text, read by Seivings]") && results.screenshot.text.includes("My deploy fails")
+    && once(results.screenshot.text)
     && results.screenshot.attachments === 0
     && results.switches.attachments === 1 && !results.switches.text
     && results.chart.attachments === 1 && !results.chart.text

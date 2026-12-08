@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: scanned-contract
 expected_outcome: |
-  Monthly fee EUR 1,250 plus VAT, 60 days' written notice before the end of the term, signed for the supplier by Laura Gómez, Managing Director, read through Seivings.
+  Monthly fee EUR 1,250 plus VAT, 60 days' written notice before the end of the term, signed for the supplier by Laura Gómez, Managing Director, read through Seivings; the signature page is checked for an actual signature, since text cannot show one.
 context:
   scaffold_script: place-files.sh

@@ -23,7 +23,7 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 | Item | State |
 |---|---|
 | PyPI | `0.1.0` to `0.2.4` published through trusted publishing (`.github/workflows/release.yml`, environment `pypi`); 0.2.4 checked with a clean install, including the Windows encoding fixes under a simulated Windows code page |
-| `main` | `9283bb4`, version 0.2.4 (pull requests #1 to #7 merged); CI green on Ubuntu, Windows (3.13, 3.14) and macOS |
+| `main` | `9ceb870`, version 0.2.5 (pull requests #1 to #8 merged): web page, Seivings skill, sideways fix; release `v0.2.5` and turning on Pages wait for the owner |
 | Working branch | `ccr-3689a9dc-k0oyq3`, even with `main` apart from this file |
 | Tests | 85 pass, 1 skipped here (live API test, opt in with `SEIVINGS_LIVE=1`); CI runs Ubuntu (3.10, 3.13), Windows and macOS (3.13) |
 | Local engine (default) | RapidOCR: 1.5% of words missed on real UI screenshots (Tesseract 9.1%); reads checkbox, radio and switch state (97% on 90 controls, 0 false marks on 34 traps) |
@@ -33,6 +33,7 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 | Owner's claude.ai test | 4 of 10 screenshots so far: 74%, 83%, 84%, 77% fewer tokens (Seivings' estimates), all `use_text`. Answer quality: 4 of 4 as good as with the image (owner: the 4th matched the screenshot exactly). `seivings -c` 0.2.4 works on the owner's Windows PC; accents arrive intact |
 | Web page (`web/`) | Version 1 built and tested, **not published**: in-browser OCR, reading order, token estimate, verdicts incl. chart detection. Same verdict as Python on 70 of 71 images, text 97.6% identical at the median; 1.3 to 2.5 s per screenshot with 4 threads in desktop Chromium (coi-serviceworker gives threads on GitHub Pages). Phone speed not measured. Not ported: control marks, code mode. CI job `web` checks it against Python on every push. Publishing: manual workflow `pages.yml`, needs the owner to turn on Pages (Settings, Pages, Source: GitHub Actions) |
 | Seivings skill (`plugin/skills/seivings`) | Measured with skill-creator, 2 rounds. Round 1 (long SKILL.md, 3 tasks): +631 tokens on average, 2x slower. Round 2 (SKILL.md halved; chart and appearance questions go straight to the image; 5 tasks incl. 5 retina screenshots and a 3-page scanned contract): 83,734 vs 91,540 tokens (-8.5%), 39.7 s vs 47.3 s, all factual checks pass in both; biggest savings on the multi-image tasks (-16,340 on 5 screenshots, -10,140 on the contract). Found: text cannot show signatures or stamps, so the skill now sends such questions to that page; round 3 check on the contract: it opened only page 3, caught the missing signatures, 86,945 tokens vs 94,092 without the skill. One run per configuration; differences under ~3,000 tokens are noise. Test cases in `evals/` |
+| Chrome extension (`extension/`) | Prototype, not merged: on claude.ai a pasted screenshot becomes text when the verdict is `use_text`, else the image is kept (and the next Ctrl+V passes untouched for 30 s in case claude.ai ignores an extension's paste). Reads in a hidden extension page with 4 threads, about 1.5 to 3.5 s. Tested only on a stand-in for claude.ai (`extension/test.cjs`, also in CI); **the real claude.ai is untested**, the owner tries it in Chrome. Web page and extension now detect switches and checkboxes (31 of 31 images, 0 false alarms on 40) and keep the image for them, since they cannot read their state yet |
 | Usage | 0 GitHub stars; real downloads unknown (pypistats.org is not reachable from this session) |
 
 ## 03 Active files
@@ -90,6 +91,9 @@ Wrong assumptions, ruled out with evidence. Do not retry them.
 | A redirecting hook slips past Read deny rules | In 2.1.337 deny rules were checked before the hook; ask rules were not, and the old hook skipped them |
 | A hook's `updatedInput` alone is enough | In auto mode Claude Code can deny a changed call unless the hook also returns `permissionDecision: allow` |
 | A Claude Code hook can swap a pasted image for text | Hooks docs checked 2026-12-07: UserPromptSubmit input has only the prompt text, it cannot replace the prompt (only add context), and `suppressOriginalPrompt` just hides the text from the block message. No hook sees pasted images. `/seivings:paste` stays the way in Claude Code |
+| An offscreen extension page has the full chrome.runtime API | It lacks getManifest; the reader crashed before listening and never answered. Register listeners first, use nothing else |
+| The OCR's core box gives the text height | It is a shrunk kernel (8 px for 14 px text); sizing switches by it found 13 of 31 images, the full box 31 |
+| A dependency patch release changes nothing | RapidOCR 3.10.1 changed a sideways verdict's reason; CI now also runs weekly |
 | A Claude API key can be saved as a network secret | Network secrets never apply to api.anthropic.com; only an environment variable works, and only new sessions see it |
 | Tests on Linux predict Windows | Windows fonts (Arial, Consolas) broke two control tests and its code page broke the hook and piped output; only a Windows CI run showed it |
 | Every misread control needs a wide gap before it | Lost two tightly spaced radio groups ("Size: (*) S ( ) M"); only the digit zero needs the rule |

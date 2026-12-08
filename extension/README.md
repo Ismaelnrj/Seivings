@@ -1,0 +1,33 @@
+# Seivings for Chrome
+
+Screenshots you paste into claude.ai (chat, or Claude Code on the web) become
+compact text, read on your own computer, when Seivings judges the text good
+enough. Otherwise the image is pasted as usual. Nothing is uploaded anywhere
+but to Claude, as before.
+
+## Try it (before it is in the Chrome Web Store)
+
+1. Unzip `seivings-extension.zip` into a folder you keep.
+2. Open `chrome://extensions`, turn on **Developer mode** (top right), click
+   **Load unpacked** and choose that folder.
+3. Open claude.ai, take a screenshot (Windows: Win+Shift+S; Mac: Cmd+Ctrl+Shift+4)
+   and press Ctrl+V (Cmd+V) in the message box.
+
+A small note in the corner says how many tokens it saved. **Use the image
+instead** brings the image back: press Ctrl+Z to remove the text, then Ctrl+V.
+The extension's icon has an on/off switch and a running total.
+
+## How it works
+
+| File | Role |
+|---|---|
+| `content.js` | On claude.ai: catches a pasted screenshot, puts its text in the message box, or the image when the text would lose something |
+| `background.js` | Opens the hidden reader page and passes screenshots to it |
+| `offscreen.html`, `offscreen.js` | The reader: `web/ocr.js` and `web/text.js`, the same engine as the web page |
+| `popup.html`, `popup.js` | On/off switch and tokens saved |
+| `build.py` | Builds `dist/` (load it unpacked) and the zip |
+| `test.cjs` | Loads the extension in Chromium and pastes into a stand-in for claude.ai's message box |
+
+It keeps the image, rather than passing text, when the screenshot shows
+switches or checkboxes (their state is not read in the browser yet), charts or
+pictures, low confidence, or sideways text.

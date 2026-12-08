@@ -37,16 +37,39 @@ It includes:
 """
 
 
-def main() -> int:
+def add_models(dest: Path) -> None:
+    """The OCR models and their character list, from the installed rapidocr."""
     import onnxruntime as ort
     import rapidocr
 
+    (dest / "models").mkdir(parents=True, exist_ok=True)
+    models = Path(rapidocr.__file__).parent / "models"
+    for out, src in MODELS.items():
+        shutil.copy(models / src, dest / "models" / out)
+    session = ort.InferenceSession(str(models / MODELS["rec.onnx"]), providers=["CPUExecutionProvider"])
+    chars = session.get_modelmeta().custom_metadata_map["character"].splitlines()
+    (dest / "models" / "dict.json").write_text(json.dumps(chars, ensure_ascii=False), encoding="utf-8")
+
+
+def add_runtime(dest: Path, coi: bool = False) -> None:
+    """onnxruntime-web (WebAssembly only) and, for a web page, coi-serviceworker."""
+    (dest / "ort").mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(["npm", "install", "--silent", "--no-audit", "--no-fund", "--prefix", tmp, ORT_WEB, COI],
+                       check=True)
+        nm = Path(tmp) / "node_modules"
+        for name in ("ort.wasm.min.js", "ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"):
+            shutil.copy(nm / "onnxruntime-web" / "dist" / name, dest / "ort" / name)
+        if coi:
+            shutil.copy(nm / "coi-serviceworker" / "coi-serviceworker.min.js", dest / "coi-serviceworker.js")
+
+
+def main() -> int:
     from seivings import __version__
 
     if DIST.exists():
         shutil.rmtree(DIST)
-    (DIST / "models").mkdir(parents=True)
-    (DIST / "ort").mkdir()
+    DIST.mkdir(parents=True)
 
     for name in STATIC:
         shutil.copy(WEB / name, DIST / name)
@@ -58,20 +81,8 @@ def main() -> int:
     (DIST / "index.html").write_text(html, encoding="utf-8")
     (DIST / "NOTICE.txt").write_text(NOTICE, encoding="utf-8")
 
-    models = Path(rapidocr.__file__).parent / "models"
-    for out, src in MODELS.items():
-        shutil.copy(models / src, DIST / "models" / out)
-    session = ort.InferenceSession(str(models / MODELS["rec.onnx"]), providers=["CPUExecutionProvider"])
-    chars = session.get_modelmeta().custom_metadata_map["character"].splitlines()
-    (DIST / "models" / "dict.json").write_text(json.dumps(chars, ensure_ascii=False), encoding="utf-8")
-
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["npm", "install", "--silent", "--no-audit", "--no-fund", "--prefix", tmp, ORT_WEB, COI],
-                       check=True)
-        nm = Path(tmp) / "node_modules"
-        for name in ("ort.wasm.min.js", "ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"):
-            shutil.copy(nm / "onnxruntime-web" / "dist" / name, DIST / "ort" / name)
-        shutil.copy(nm / "coi-serviceworker" / "coi-serviceworker.min.js", DIST / "coi-serviceworker.js")
+    add_models(DIST)
+    add_runtime(DIST, coi=True)
 
     size = sum(f.stat().st_size for f in DIST.rglob("*") if f.is_file())
     print(f"built {DIST} ({size / 1e6:.1f} MB) for seivings {__version__}")

@@ -62,3 +62,9 @@ jobs:
         env:
           NODE_PATH: ${{ github.workspace }}/web/node_modules
         run: python web/check.py
+      - name: Check the Chrome extension's paste handling
+        env:
+          NODE_PATH: ${{ github.workspace }}/web/node_modules
+        run: |
+          python extension/build.py
+          node extension/test.cjs extension/dist tests/fixtures

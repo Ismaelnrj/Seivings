@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+  :root { --bg:#ffffff; --text:#16181d; --muted:#5b6270; --line:#dfe3ea; --accent:#2f5bea; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1a1d23; --text:#eceef2; --muted:#a2a9b6; --line:#2d323b; --accent:#7f9cff; } }
+  body { margin:0; width:280px; padding:16px; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  h1 { font-size:17px; margin:0 0 4px; }
+  p { margin:6px 0; color:var(--muted); }
+  label { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); margin:10px 0; color:var(--text); }
+  input { width:18px; height:18px; accent-color:var(--accent); }
+  .big { font-size:20px; font-weight:700; color:var(--text); }
+</style>
+<h1>Seivings</h1>
+<p>Screenshots you paste into Claude become compact text, read on this computer.</p>
+<label>Convert pasted screenshots <input type="checkbox" id="on"></label>
+<p><span class="big" id="saved">0</span> tokens saved on <span id="count">0</span> screenshots</p>
+<p>The image is kept whenever the text would lose something, such as a chart.</p>
+<script src="popup.js"></script>
+</html>

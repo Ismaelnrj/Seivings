@@ -15,12 +15,19 @@ let det, rec, chars;
 // downloads them once, not on every visit.
 async function fetchBytes(url, version) {
   let cache = null;
-  try {
-    cache = await caches.open(`seivings-models-${version}`);
-  } catch {
-    // no cache storage (private browsing, some in-app browsers): download each time
+  if (/^https?:$/.test(location.protocol)) { // an extension's own files need no cache
+    try {
+      cache = await caches.open(`seivings-models-${version}`);
+    } catch {
+      // no cache storage (private browsing, some in-app browsers): download each time
+    }
   }
-  let res = cache ? await cache.match(url) : undefined;
+  let res;
+  try {
+    res = cache ? await cache.match(url) : undefined;
+  } catch {
+    res = undefined;
+  }
   if (!res) {
     res = await fetch(url);
     if (!res.ok) throw new Error(`could not download ${url} (${res.status})`);
@@ -159,6 +166,7 @@ async function detect(c) {
     const sy = (v) => Math.min(Math.max(Math.round((v / rh) * h), 0), h - 1);
     const b = [sx(x0 - d), sy(y0 - d), sx(x1 + d), sy(y1 + d)];
     if (b[2] - b[0] <= 3 || b[3] - b[1] <= 3) continue;
+    b.core = [sx(x0), sy(y0), sx(x1), sy(y1)];
     boxes.push(b);
   }
   return boxes;
@@ -285,6 +293,87 @@ function graphicsFraction(src, lines, width = 640, cell = 16) {
   return graphic / Math.max(1, total);
 }
 
+/** Switches and checkboxes on text lines: pill shapes and square boxes
+ * beside or after a line's text. This version cannot read whether they are
+ * on, so the verdict keeps the image when it finds any (see text.js).
+ * Circles are not counted: avatars, status dots and icons are round too. */
+function controlShapes(src, lines) {
+  if (!lines.length) return [];
+  const W = src.width, H = src.height;
+  const px = src.getContext("2d").getImageData(0, 0, W, H).data;
+  const found = [];
+  for (const line of lines) {
+    // The detector's box is the text plus a small margin; its core is a
+    // shrunk kernel (about 8 px for 14 px text), too small to size controls by.
+    const th = Math.max(6, line.box[3] - line.box[1]);
+    const cy = (line.box[1] + line.box[3]) / 2;
+    const y0 = Math.max(0, Math.round(cy - 1.2 * th)), y1 = Math.min(H - 1, Math.round(cy + 1.2 * th));
+    const rh = y1 - y0 + 1;
+    // The row's background: its most common color (quantized).
+    const counts = new Map();
+    for (let y = y0; y <= y1; y += 2) for (let x = 0; x < W; x += 2) {
+      const i = (y * W + x) * 4;
+      const key = ((px[i] >> 3) << 10) | ((px[i + 1] >> 3) << 5) | (px[i + 2] >> 3);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    let bgKey = 0, best = -1;
+    for (const [k, n] of counts) if (n > best) { best = n; bgKey = k; }
+    const bg = [((bgKey >> 10) & 31) * 8 + 4, ((bgKey >> 5) & 31) * 8 + 4, (bgKey & 31) * 8 + 4];
+    // Ink: far from the background, and not inside any text on this row.
+    const ink = new Uint8Array(W * rh);
+    for (let y = y0; y <= y1; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const d = Math.hypot(px[i] - bg[0], px[i + 1] - bg[1], px[i + 2] - bg[2]);
+      if (d > 45) ink[(y - y0) * W + x] = 1;
+    }
+    for (const other of lines) {
+      const k = other.box, pad = 1;
+      if (k[3] < y0 || k[1] > y1) continue;
+      const ax = Math.max(0, Math.floor(k[0] - pad)), bx = Math.min(W - 1, Math.ceil(k[2] + pad));
+      const ay = Math.max(y0, Math.floor(k[1] - pad)), by = Math.min(y1, Math.ceil(k[3] + pad));
+      for (let y = ay; y <= by; y++) ink.fill(0, (y - y0) * W + ax, (y - y0) * W + bx + 1);
+    }
+    // Components on this row.
+    const seen = new Uint8Array(W * rh);
+    const stack = [];
+    for (let s = 0; s < W * rh; s++) {
+      if (!ink[s] || seen[s]) continue;
+      let x0 = W, x1 = 0, ya = rh, yb = 0, area = 0;
+      seen[s] = 1; stack.push(s);
+      while (stack.length) {
+        const p = stack.pop(), y = (p / W) | 0, x = p % W;
+        area++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < ya) ya = y; if (y > yb) yb = y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const ny = y + dy, nx = x + dx;
+          if (ny < 0 || nx < 0 || ny >= rh || nx >= W) continue;
+          const q = ny * W + nx;
+          if (ink[q] && !seen[q]) { seen[q] = 1; stack.push(q); }
+        }
+      }
+      const w = x1 - x0 + 1, h = yb - ya + 1;
+      if (ya === 0 || yb === rh - 1) continue; // runs off the row: a panel or a picture, not a control
+      if (h < 0.5 * th || h > 1.6 * th || Math.abs(y0 + (ya + yb) / 2 - cy) > 0.8 * th) continue;
+      const fill = area / (w * h);
+      const aspect = w / h;
+      const pill = aspect >= 1.5 && aspect <= 2.9 && fill >= 0.55;
+      let square = false;
+      if (aspect >= 0.8 && aspect <= 1.25) {
+        // All four sides carry ink along most of their length (a frame or a filled box).
+        const side = (pts) => pts.filter(([x, y]) => ink[y * W + x]).length / pts.length;
+        const top = [], bottom = [], left = [], right = [];
+        for (let x = x0 + 2; x <= x1 - 2; x++) { top.push([x, ya]); bottom.push([x, yb]); }
+        for (let y = ya + 2; y <= yb - 2; y++) { left.push([x0, y]); right.push([x1, y]); }
+        const near = (pts, axis, dir) => pts.map(([x, y]) => axis === "y" ? [x, Math.min(rh - 1, Math.max(0, y + dir))] : [Math.min(W - 1, Math.max(0, x + dir)), y]);
+        const sideScore = (pts, axis, dir) => Math.max(side(pts), side(near(pts, axis, dir)));
+        square = sideScore(top, "y", 1) > 0.8 && sideScore(bottom, "y", -1) > 0.8 && sideScore(left, "x", 1) > 0.8 && sideScore(right, "x", -1) > 0.8;
+      }
+      if (pill || square) found.push({ kind: pill ? "switch" : "checkbox", box: [x0, y0 + ya, x1, y0 + yb] });
+    }
+  }
+  return found;
+}
+
 /** Read an image (anything createImageBitmap accepts). Returns the text
  * lines with their boxes in the image's own pixels, and timings. */
 export async function readImage(source) {
@@ -327,9 +416,12 @@ export async function readImage(source) {
   const lines = (await recognize(boxes.map((b) => crop(c, b))))
     .map((r, i) => {
       const [x0, y0, x1, y1] = boxes[i];
-      return { text: r.text.trim(), score: r.score, box: [x0 * sx, y0 * sy, x1 * sx, y1 * sy] };
+      const k = boxes[i].core;
+      return { text: r.text.trim(), score: r.score, box: [x0 * sx, y0 * sy, x1 * sx, y1 * sy],
+               core: [k[0] * sx, k[1] * sy, k[2] * sx, k[3] * sy] };
     })
     .filter((r) => r.score >= REC.textScore && r.text);
   const graphics = graphicsFraction(original, lines);
-  return { lines, width, height, graphics, ms: { detect: t1 - t0, read: performance.now() - t1 } };
+  const controls = controlShapes(original, lines);
+  return { lines, width, height, graphics, controls: controls.length, controlBoxes: controls, ms: { detect: t1 - t0, read: performance.now() - t1 } };
 }

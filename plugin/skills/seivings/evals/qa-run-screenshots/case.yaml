@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: qa-run-screenshots
+expected_outcome: |
+  Lists the four failures with their screenshots (wrong password with 2 attempts left in 01-login, card declined for insufficient funds code 51 in 02-checkout, test_refund failing with 500 instead of 200 in 03-ci-build, upload over the 10 MB limit in 05-upload) and says 04-profile shows no error, having read the screenshots through Seivings.
+context:
+  scaffold_script: place-files.sh

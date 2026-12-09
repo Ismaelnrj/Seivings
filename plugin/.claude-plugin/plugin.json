@@ -1,8 +1,10 @@
 {
   "name": "seivings",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "When Claude reads a screenshot or image in your project, it gets compact text instead, using far fewer tokens. Needs the seivings command: pipx install seivings.",
-  "author": { "name": "Ismaelnrj" },
+  "author": {
+    "name": "Ismaelnrj"
+  },
   "homepage": "https://github.com/Ismaelnrj/Seivings",
   "license": "FSL-1.1-ALv2"
 }

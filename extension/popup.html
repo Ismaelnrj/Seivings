@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "Archivo"; src: url("fonts/archivo.woff2") format("woff2-variations"); font-weight: 100 900; font-stretch: 62% 125%; }
+  :root {
+    --ground: #fbfcfb; --raised: #e4e8e6; --ink: #141a1a; --ink-2: #47524f; --ink-3: #5f6a66;
+    --line: rgb(20 26 26 / 0.12); --brass: #c99a35; --panel: #1a2221; --panel-ink: #dfe6e3; --panel-ink-2: #9aa6a2; --panel-brass: #e0b958;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ground: #161c1b; --raised: #2a3331; --ink: #e9eeec; --ink-2: #a9b3b0; --ink-3: #87918e;
+            --line: rgb(233 238 236 / 0.10); --brass: #d4a63f; --panel: #0a0e0d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 300px; padding: 16px; background: var(--ground); color: var(--ink);
+         font: 400 14px/1.45 "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; font-stretch: 115%; letter-spacing: -0.01em; }
+  .brand svg { width: 22px; height: 22px; color: var(--brass); }
+  p { margin: 10px 0 0; color: var(--ink-2); }
+  /* The on/off switch */
+  .switch { position: relative; display: inline-flex; cursor: pointer; }
+  .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  .track { width: 36px; height: 20px; border-radius: 10px; background: var(--raised); transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 8px; background: #fff;
+                  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .switch input:checked + .track { background: var(--brass); }
+  .switch input:checked + .track::after { transform: translateX(16px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--brass); outline-offset: 2px; }
+  .sift { margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--panel); color: var(--panel-ink); }
+  .big { display: block; font-size: 28px; line-height: 1.1; font-weight: 560; font-stretch: 112%; letter-spacing: -0.02em; color: var(--panel-brass); }
+  .sift > span:last-child { color: var(--panel-ink-2); font-size: 13px; }
+  .last { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-3); }
+  .last b { font-weight: 500; color: var(--ink-2); }
+  #hint:empty { display: none; }
+  #hint { font-size: 13px; }
+</style>
+<header>
+  <span class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M16 0a16 16 0 1 0 0 32a16 16 0 1 0 0-32Z M8 8h4v4h-4Z M8 14h4v4h-4Z M8 20h4v4h-4Z M14 8h4v4h-4Z M14 14h4v4h-4Z M14 20h4v4h-4Z M20 8h4v4h-4Z M20 14h4v4h-4Z M20 20h4v4h-4Z"/></svg>
+    <span translate="no">seivings</span>
+  </span>
+  <label class="switch" title="Convert pasted screenshots"><input type="checkbox" role="switch" id="on" aria-label="Convert pasted screenshots"><span class="track"></span></label>
+</header>
+<p>Screenshots you paste into Claude become compact text, read on this computer. The image is kept whenever the text would lose something, such as a chart.</p>
+<div class="sift"><span class="big" id="saved">0</span><span>tokens saved on <span id="count">0</span> screenshots</span></div>
+<p class="last"><b>Last paste on claude.ai:</b> <span id="last">none yet</span></p>
+<p id="hint"></p>
+<script src="popup.js"></script>
+</html>

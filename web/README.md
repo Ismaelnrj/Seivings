@@ -27,4 +27,9 @@ On the four test screenshots, word recall and verdicts match exactly. With 4
 threads it reads a screenshot in 1.3 to 2.5 s in desktop Chromium; phone
 speed is not measured yet.
 
-Not ported yet: checkbox and switch marks, and code mode (indentation).
+Switches and checkboxes are found but not read yet: when a screenshot shows any, the verdict is
+`review`, so the image is kept. Found in 31 of the 31 test images that have them, with no false
+alarm on 40 images without (including avatars, status dots and icons). The first version found
+13 of 31; one sizing fix later, on the same images, 31, so new styles may score lower.
+
+Not ported yet: reading switch and checkbox states, and code mode (indentation).

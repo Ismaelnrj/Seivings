@@ -1,0 +1,68 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Archivo;src:url("../../web/fonts/archivo.woff2") format("woff2-variations");font-weight:100 900;font-stretch:62% 125%}
+*{box-sizing:border-box}body{margin:0;font-family:Archivo,sans-serif;font-variant-numeric:tabular-nums}
+.f{width:1280px;height:800px;background:#eef1f0;color:#141a1a;display:grid;grid-template-columns:5fr 6fr;gap:64px;align-items:center;padding:0 80px;position:relative;overflow:hidden}
+h1{font-size:54px;line-height:1.05;font-weight:560;font-stretch:112%;letter-spacing:-.03em;margin:0}
+p{font-size:21px;line-height:1.5;color:#47524f;margin:24px 0 0}
+.brand{position:absolute;left:80px;top:48px;display:flex;align-items:center;gap:10px;font-size:22px;font-weight:600;font-stretch:115%}
+.brand svg{width:30px;height:30px;color:#c99a35}
+.win{background:#fbfcfb;border:1px solid rgba(20,26,26,.12);border-radius:16px;box-shadow:0 1px 2px rgba(20,26,26,.06),0 12px 32px rgba(20,26,26,.08);padding:20px;position:relative}
+.label{font-size:14px;color:#5f6a66;margin-bottom:10px}
+.box{border:1px solid rgba(20,26,26,.18);border-radius:12px;padding:16px;min-height:250px;font-size:15px;line-height:1.55;color:#141a1a;white-space:pre-wrap}
+.box .h{color:#5f6a66}
+.att{display:flex;gap:10px;align-items:center;border:1px solid rgba(20,26,26,.18);border-radius:10px;padding:10px;margin-bottom:12px;font-size:14px;color:#47524f;width:max-content}
+.thumb{width:84px;height:52px;border-radius:6px;background:linear-gradient(#dfe5e3,#cdd5d2);position:relative;overflow:hidden}
+.thumb i{position:absolute;bottom:6px;width:10px;background:#7c8a86;border-radius:2px}
+.toast{position:absolute;right:-24px;bottom:-40px;background:#1a2221;color:#dfe6e3;border-radius:12px;padding:12px 16px;display:flex;gap:12px;align-items:center;font:15px/1.4 system-ui,sans-serif;max-width:470px;box-shadow:0 12px 32px rgba(0,0,0,.28)}
+.toast b{color:#e0b958}.toast button{font:inherit;font-size:14px;background:#2a3331;color:#dfe6e3;border:1px solid rgba(223,230,227,.2);border-radius:8px;padding:7px 11px;white-space:nowrap}
+.pop{width:340px;margin-left:auto;margin-right:auto;background:#fbfcfb;border-radius:14px;border:1px solid rgba(20,26,26,.12);box-shadow:0 12px 32px rgba(20,26,26,.1);padding:20px;font-size:15px}
+.pop header{display:flex;justify-content:space-between;align-items:center}.pop .b{display:flex;gap:8px;align-items:center;font-size:19px;font-weight:600;font-stretch:115%}
+.pop .b svg{width:24px;height:24px;color:#c99a35}.sw{width:40px;height:22px;border-radius:11px;background:#c99a35;position:relative}.sw:after{content:"";position:absolute;right:3px;top:3px;width:16px;height:16px;border-radius:8px;background:#fff}
+.pop p{font-size:15px;margin-top:12px}.sift{margin-top:16px;background:#1a2221;color:#dfe6e3;border-radius:12px;padding:16px}.sift .big{font-size:34px;font-weight:560;font-stretch:112%;color:#e0b958;letter-spacing:-.02em}.sift span{color:#9aa6a2;font-size:14px}
+.bars{background:#1a2221;color:#dfe6e3;border-radius:16px;padding:28px}.row{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:baseline}.row .l{color:#9aa6a2;font-size:16px}.row .n{font-size:18px;font-weight:500}
+.bar{grid-column:1/-1;height:14px;border-radius:4px;background:#9aa6a2;opacity:.55}.bar.t{background:#e0b958;opacity:1}.n.t{color:#e0b958}
+.sieve{height:9px;margin:20px 0;background:linear-gradient(90deg,rgba(223,230,227,.24) 0 3px,transparent 3px 6px) 0 0/6px 3px repeat-x,linear-gradient(90deg,rgba(223,230,227,.24) 0 3px,transparent 3px 6px) 0 6px/6px 3px repeat-x}
+</style></head><body>
+<template id="mark"><svg viewBox="0 0 32 32"><path fill="currentColor" fill-rule="evenodd" d="M16 0a16 16 0 1 0 0 32a16 16 0 1 0 0-32Z M8 8h4v4h-4Z M8 14h4v4h-4Z M8 20h4v4h-4Z M14 8h4v4h-4Z M14 14h4v4h-4Z M14 20h4v4h-4Z M20 8h4v4h-4Z M20 14h4v4h-4Z M20 20h4v4h-4Z"/></svg></template>
+
+<section class="f" id="s1"><div class="brand"><span class="m"></span>seivings</div>
+ <div><h1>Paste a screenshot. Claude gets the words.</h1><p>Seivings reads it on your computer the moment you paste it into claude.ai, and puts the text in the message box instead of the picture.</p></div>
+ <div class="win"><div class="label">Your message on claude.ai</div>
+  <div class="box"><span class="h">[Screenshot as text, read by Seivings]</span>
+Chats
+Deploy fails on Cl
+Refactor auth module
+SQL index question
+Weekly planning
+
+My deploy fails with Error: ENOENT: no such file or directory,
+open '/app/config/prod.json'.It worked yesterday. …</div>
+  <div class="toast"><span><b>Seivings</b> 90% fewer tokens: image ~1,196, text ~115.</span><button>Use the image instead</button></div>
+ </div></section>
+
+<section class="f" id="s2"><div class="brand"><span class="m"></span>seivings</div>
+ <div><h1>It keeps the picture when text would lose something</h1><p>Charts, switches whose state matters, or text it cannot read with confidence: the image is pasted as usual. One click swaps any text back for the original.</p></div>
+ <div class="win"><div class="label">Your message on claude.ai</div>
+  <div class="box"><div class="att"><div class="thumb"><i style="left:8px;height:20px"></i><i style="left:22px;height:32px"></i><i style="left:36px;height:14px"></i><i style="left:50px;height:26px"></i><i style="left:64px;height:36px"></i></div>dashboard.png</div>Why did revenue dip in week 3?</div>
+  <div class="toast"><span><b>Seivings</b> Kept the image: charts, diagrams or pictures cover about 18% of the image, and the text cannot carry them.</span></div>
+ </div></section>
+
+<section class="f" id="s3"><div class="brand"><span class="m"></span>seivings</div>
+ <div><h1>Read on your computer. Sent nowhere.</h1><p>No account, no analytics, no ads. Switch it off or see what it has saved from the extension's icon.</p>
+  <div class="bars" style="margin-top:32px"><div class="row"><span class="l">A screenshot as an image</span><span class="n">~2,184 tokens</span><span class="bar"></span></div><div class="sieve"></div><div class="row"><span class="l">Its words as text</span><span class="n t">~350 tokens</span><span class="bar t" style="width:16%"></span></div></div></div>
+ <div class="pop"><header><span class="b"><span class="m"></span>seivings</span><span class="sw"></span></header>
+  <p>Screenshots you paste into Claude become compact text, read on this computer. The image is kept whenever the text would lose something, such as a chart.</p>
+  <div class="sift"><div class="big">23,480</div><span>tokens saved on 14 screenshots</span></div>
+  <p style="font-size:13px;color:#5f6a66;border-top:1px solid rgba(20,26,26,.12);padding-top:12px">Last paste on claude.ai: 10:42, converted, 84% fewer tokens in 2.1 s</p></div>
+</section>
+
+<section id="promo" style="width:440px;height:280px;background:#1a2221;color:#eef1f0;display:flex;flex-direction:column;justify-content:center;padding:0 36px;gap:14px">
+ <div style="display:flex;align-items:center;gap:14px"><span class="m" style="width:56px;height:56px;color:#c99a35;display:block"></span><span style="font-size:40px;font-weight:600;font-stretch:115%;letter-spacing:-.01em">seivings</span></div>
+ <div style="font-size:21px;line-height:1.35;color:#c7d0cd">Screenshots as text for Claude.<br><span style="color:#e0b958">Far fewer tokens</span>, read on your computer.</div>
+</section>
+<script>for (const m of document.querySelectorAll(".m")) m.innerHTML = document.getElementById("mark").innerHTML;
+for (const s of document.querySelectorAll(".brand .m svg, .pop .m svg")) s.style.cssText="width:100%;height:100%";
+for (const m of document.querySelectorAll(".brand .m")) m.style.cssText="width:30px;height:30px;color:#c99a35;display:block";
+for (const m of document.querySelectorAll(".pop .m")) m.style.cssText="width:24px;height:24px;color:#c99a35;display:block";</script>
+</body></html>

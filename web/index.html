@@ -5,69 +5,122 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seivings</title>
 <meta name="description" content="Turn a screenshot into compact text for Claude, on your own device. Fewer tokens, same answers.">
+<meta name="theme-color" content="#eef1f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1413" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
 <!-- Lets the OCR use several threads (needs a cross origin isolated page). Must load first. -->
 <script src="coi-serviceworker.js"></script>
 <script src="ort/ort.wasm.min.js"></script>
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #ffffff; --text: #16181d; --muted: #5b6270; --line: #dfe3ea;
-    --accent: #2f5bea; --accent-text: #ffffff; --good: #1d7a46; --warn: #9a6200; --bad: #b42318;
-    --good-bg: #e7f5ed; --warn-bg: #fff4dc; --bad-bg: #fdeceb;
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-areas: "copy tool" "facts tool";
+    grid-template-rows: auto 1fr;
+    gap: 32px 64px;
+    padding-top: 56px;
+    align-items: start;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #111317; --card: #1a1d23; --text: #eceef2; --muted: #a2a9b6; --line: #2d323b;
-      --accent: #7f9cff; --accent-text: #0e1220; --good: #6fd19a; --warn: #f2c063; --bad: #ff8a80;
-      --good-bg: #16301f; --warn-bg: #33270e; --bad-bg: #3a1916;
-    }
+  .copy { grid-area: copy; }
+  .tool { grid-area: tool; }
+  .facts { grid-area: facts; }
+  .tool {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 8px;
+    box-shadow: var(--shadow);
   }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
-  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.01em; }
-  .tagline { margin: 0 0 20px; color: var(--muted); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-  .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 22px 16px; text-align: center; }
-  .drop.over { border-color: var(--accent); }
-  .buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 10px; }
-  button, .file { font: inherit; border-radius: 10px; padding: 11px 18px; border: 1px solid var(--line);
-                  background: var(--card); color: var(--text); cursor: pointer; }
-  button.primary, .file { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
-  button:disabled { opacity: 0.5; cursor: default; }
-  .file input { display: none; }
-  .hint { color: var(--muted); font-size: 14px; margin: 0; }
-  #status { min-height: 24px; margin: 14px 0 0; color: var(--muted); font-size: 15px; }
+  .drop {
+    border: 1px dashed var(--line-strong);
+    border-radius: 10px;
+    min-height: 280px;
+    display: grid;
+    place-content: center;
+    padding: 40px 20px 32px;
+    text-align: center;
+    background: var(--ground);
+    transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+  }
+  /* Once a result is showing, copying it is the main action; choosing another steps back. */
+  .tool:has(#result:not([hidden])) .drop { min-height: 0; padding: 24px 16px 20px; }
+  .tool:has(#result:not([hidden])) .file { background: var(--surface); border-color: var(--line-strong); color: var(--ink); font-weight: 500; }
+  .drop.over { border-color: var(--brass); border-style: solid; background: var(--raised); }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .file input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .file:focus-within { outline: 2px solid var(--brass); outline-offset: 2px; }
+  .hint { color: var(--ink-3); font-size: 14px; margin: 16px 0 0; }
+  kbd {
+    font: 500 12px/1 var(--sans);
+    padding: 3px 6px;
+    border: 1px solid var(--line-strong);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--ink-2);
+  }
+  #status { min-height: 24px; margin: 0; padding: 12px 12px 8px; color: var(--ink-2); font-size: 15px; }
   #result[hidden] { display: none; }
-  #result { margin-top: 16px; }
-  .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
-  .big { font-size: 22px; font-weight: 700; }
-  .badge { font-size: 14px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+  #result { padding: 4px 12px 12px; }
+  .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 16px; }
+  .big { font-size: 28px; line-height: 1.1; font-weight: 560; font-stretch: 112%; letter-spacing: -0.02em; }
+  .badge { font-size: 13px; font-weight: 500; padding: 4px 10px; border-radius: 6px; }
   .badge.use_text { color: var(--good); background: var(--good-bg); }
   .badge.review { color: var(--warn); background: var(--warn-bg); }
   .badge.keep_original { color: var(--bad); background: var(--bad-bg); }
-  #notes { margin: 0 0 10px; padding-left: 20px; color: var(--muted); font-size: 15px; }
+  #notes { margin: 16px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 15px; }
   #notes:empty { display: none; }
-  textarea { width: 100%; min-height: 220px; resize: vertical; font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace;
-             color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
-  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
-  footer { margin-top: 22px; color: var(--muted); font-size: 14px; }
-  footer p { margin: 6px 0; }
-  a { color: var(--accent); }
+  #notes li + li { margin-top: 4px; }
+  textarea {
+    display: block;
+    width: 100%;
+    min-height: 220px;
+    margin-top: 16px;
+    resize: vertical;
+    font: 13px/1.5 var(--mono);
+    color: var(--ink);
+    background: var(--ground);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .facts { padding-top: 24px; border-top: 1px solid var(--line); }
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "copy" "tool" "facts"; gap: 28px; padding-top: 24px; }
+    .drop { min-height: 0; padding: 28px 16px 24px; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1>Seivings</h1>
-  <p class="tagline">Turn a screenshot into compact text for Claude. Fewer tokens, same answers.</p>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="./" aria-label="Seivings home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M16 0a16 16 0 1 0 0 32a16 16 0 1 0 0-32Z M8 8h4v4h-4Z M8 14h4v4h-4Z M8 20h4v4h-4Z M14 8h4v4h-4Z M14 14h4v4h-4Z M14 20h4v4h-4Z M20 8h4v4h-4Z M20 14h4v4h-4Z M20 20h4v4h-4Z"/></svg>
+    <span translate="no">seivings</span>
+  </a>
+  <nav class="nav" aria-label="Site">
+    <a href="teams.html">For teams</a>
+    <a href="https://github.com/Ismaelnrj/Seivings">GitHub</a>
+  </nav>
+</header>
 
-  <section class="card" aria-label="Convert a screenshot">
+<main class="hero" id="content">
+  <div class="copy">
+    <h1>Send Claude the words, not the pixels</h1>
+    <p class="lead">Seivings turns a screenshot into compact text on your device, so Claude reads it for a fraction of the tokens. When the text would lose something, it tells you to send the image.</p>
+  </div>
+
+  <section class="tool" aria-label="Convert a screenshot">
     <div class="drop" id="drop">
       <div class="buttons">
-        <label class="file">Choose a screenshot<input type="file" id="file" accept="image/*"></label>
-        <button type="button" id="paste">Paste</button>
+        <label class="btn primary file">Choose a screenshot<input type="file" id="file" accept="image/*"></label>
+        <button type="button" class="btn" id="paste">Paste</button>
       </div>
-      <p class="hint" id="hint">Or press Ctrl+V, or drop an image here.</p>
+      <p class="hint" id="hint">Or press <kbd>Ctrl</kbd> <kbd>V</kbd>, or drop an image here</p>
     </div>
     <p id="status" role="status" aria-live="polite">Getting ready…</p>
 
@@ -76,23 +129,37 @@
         <span class="big" id="saved"></span>
         <span class="badge" id="verdict"></span>
       </div>
-      <p class="hint" id="tokens"></p>
+      <div class="sift" id="tokens" aria-label="Tokens before and after">
+        <div class="row"><span class="label">As an image</span><span class="num" id="imageTokens"></span><span class="bar"></span></div>
+        <div class="sieve" aria-hidden="true"></div>
+        <div class="row"><span class="label">As text</span><span class="num text" id="textTokens"></span><span class="bar text" id="textBar"></span></div>
+      </div>
       <ul id="notes"></ul>
       <textarea id="text" aria-label="The text version of the screenshot" spellcheck="false"></textarea>
       <div class="actions">
-        <button type="button" class="primary" id="copy">Copy text</button>
-        <button type="button" id="again">Another screenshot</button>
+        <button type="button" class="btn primary" id="copy">Copy text</button>
+        <button type="button" class="btn" id="again">Another screenshot</button>
       </div>
     </div>
   </section>
 
-  <footer>
-    <p><strong>Private:</strong> everything runs on your device. Your image is never uploaded.</p>
-    <p>The first visit downloads the reading models (about 35 MB) once; later visits start right away.</p>
-    <p>This version reads the words in reading order. It does not yet mark checkboxes or switches or describe charts; for those, send the image.</p>
-    <p><a href="https://github.com/Ismaelnrj/Seivings">Seivings</a> · <a href="https://github.com/Ismaelnrj/Seivings/blob/main/LICENSE.md">License (FSL-1.1-ALv2)</a> · <a href="NOTICE.txt">Credits</a></p>
-  </footer>
+  <ul class="facts">
+    <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      <span><strong>Private.</strong> Everything runs on your device. Your image is never uploaded.</span></li>
+    <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+      <span>The first visit downloads the reading models (about 35 MB) once. Later visits start right away.</span></li>
+    <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+      <span>It reads the words in reading order. It does not yet mark checkboxes or switches or describe charts; for those, send the image.</span></li>
+  </ul>
 </main>
+
+<footer class="foot">
+  <span>Seivings</span>
+  <a href="https://github.com/Ismaelnrj/Seivings/blob/main/LICENSE.md">License (FSL-1.1-ALv2)</a>
+  <a href="NOTICE.txt">Credits</a>
+  <a href="teams.html">Seivings for teams</a>
+  <a href="privacy.html">Privacy</a>
+</footer>
 <script type="module" src="app.js"></script>
 </body>
 </html>

@@ -140,7 +140,7 @@ export function sideways(lines) {
 
 /** Everything the page shows for one image. */
 export function convert(ocrResult) {
-  const { lines, width, height, graphics = 0 } = ocrResult;
+  const { lines, width, height, graphics = 0, controls = 0 } = ocrResult;
   const text = toText(readingOrder(lines));
   const original = imageTokens(width, height);
   const tokens = textTokens(text);
@@ -163,11 +163,15 @@ export function convert(ocrResult) {
       verdict = "review";
       notes.push(`Charts, diagrams or pictures cover about ${Math.round(100 * graphics)}% of the image, and the text cannot carry them. Send the image if they matter.`);
     }
+    if (controls > 0) {
+      verdict = "review";
+      notes.push(`It shows ${controls === 1 ? "a switch or checkbox" : "switches or checkboxes"}, and this version cannot read whether ${controls === 1 ? "it is" : "they are"} on. Send the image if that matters.`);
+    }
     if (sideways(lines)) {
       verdict = "review";
       notes.push("The text looks turned sideways, so it was probably misread. Turn the image upright first.");
     }
   }
   return { text, verdict, notes, originalTokens: original, textTokens: tokens,
-           savedPct: original ? (100 * (original - tokens)) / original : 0, confidence: conf, graphics };
+           savedPct: original ? (100 * (original - tokens)) / original : 0, confidence: conf, graphics, controls };
 }

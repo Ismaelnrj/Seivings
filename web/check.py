@@ -6,7 +6,7 @@ Builds web/dist, converts tests/fixtures/*.png in headless Chromium through
 the page (web/run.cjs, needs Node and Playwright), and fails if:
 * word recall against the exact page text falls below the Python test floors,
 * the text differs much from what the Python package produces (reading order),
-* its verdict differs from Python's,
+* its verdict differs from Python's (review where Python read switches or checkboxes),
 * the page did not get threads (cross origin isolation) or logged an error.
 """
 
@@ -74,8 +74,11 @@ def main() -> int:
             failures.append(f"{name}: recall {r:.1%} below {RECALL_FLOOR[name]:.0%}")
         if sim < MIN_SIMILARITY:
             failures.append(f"{name}: text only {sim:.1%} like Python's")
-        if web["verdict"] != py.verdict:
-            failures.append(f"{name}: verdict {web['verdict']}, Python says {py.verdict}")
+        # The page cannot read switch and checkbox states yet, so where Python
+        # marked some it must keep the image (review) rather than pass the text.
+        expected = "review" if strip_markers(py.text) != py.text and py.verdict == "use_text" else py.verdict
+        if web["verdict"] != expected:
+            failures.append(f"{name}: verdict {web['verdict']}, expected {expected} (Python: {py.verdict})")
     ui = out["ui"]
     if not ui["text"] or "fewer tokens" not in ui["saved"]:
         failures.append(f"the page did not show a result: {ui}")

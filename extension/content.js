@@ -75,17 +75,21 @@ async function onPaste(e) {
     const seconds = ((performance.now() - t0) / 1000).toFixed(1);
     if (res.verdict !== "use_text") {
       keepImage(editor, file);
-      toast.set(`Kept the image: ${firstNote(res)} If it didn't appear, press Ctrl+V again.`, { image: false });
+      toast.set(`Kept the image: ${firstNote(res)} If it didn't appear, press Ctrl+V again.`);
       return note(`kept the image (${res.verdict})`, { types, seconds });
     }
-    const inserted = insertText(editor, `${HEADER}\n${res.text}`);
+    const text = `${HEADER}\n${res.text}`;
+    const inserted = insertText(editor, text);
     const n = (v) => Math.round(v).toLocaleString();
-    toast.set(`${Math.round(res.savedPct)}% fewer tokens: image ~${n(res.originalTokens)}, text ~${n(res.textTokens)}.`, { image: true });
-    record(res.originalTokens - res.textTokens);
+    const saved = res.originalTokens - res.textTokens;
+    toast.set(`${Math.round(res.savedPct)}% fewer tokens: image ~${n(res.originalTokens)}, text ~${n(res.textTokens)}.`, {
+      onImage: () => useImage(editor, file, text, saved),
+    });
+    record(saved, 1);
     note(`converted to text (${Math.round(res.savedPct)}% fewer tokens)`, { types, seconds, inserted });
   } catch (err) {
     keepImage(editor, file); // never lose the user's screenshot
-    toast.set("Seivings could not read it, so the image was pasted. If it didn't appear, press Ctrl+V again.", { image: false });
+    toast.set("Seivings could not read it, so the image was pasted. If it didn't appear, press Ctrl+V again.");
     note("error: " + String(err?.message || err).slice(0, 120), { types });
     console.warn("Seivings:", err);
   }
@@ -96,7 +100,7 @@ chrome.storage.local.get({ greeted: false }).then(({ greeted }) => {
   if (greeted) return;
   const show = () => {
     Toast.show("is on. Paste a screenshot into the message box to try it.").set(
-      "is on. Paste a screenshot into the message box to try it.", { image: false });
+      "is on. Paste a screenshot into the message box to try it.");
     chrome.storage.local.set({ greeted: true });
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", show, { once: true });
@@ -128,6 +132,72 @@ function synthPaste(editor, dt) {
   return ev.defaultPrevented; // the editor handled it
 }
 
+// "Use the image instead": take out the text Seivings put in and paste the
+// screenshot itself, in one click. Whatever else is in the message box stays.
+// If the site does not let either step happen, say which keys finish the job.
+function useImage(editor, file, text, saved) {
+  const removed = removeInserted(editor, text);
+  bypassUntil = Date.now() + 30000;
+  const attached = pasteFile(editor, file);
+  record(saved, -1); // undo this conversion in the totals
+  note("switched to the image", { removed, attached });
+  if (removed && attached) return "Sent the picture instead.";
+  if (removed) return "Took the text out. Press Ctrl+V to paste the picture.";
+  return attached ? "Pasted the picture. Press Ctrl+Z to take the text out." : "Press Ctrl+Z to take the text out, then Ctrl+V to paste the picture.";
+}
+
+// Finds the text Seivings inserted (its header line through its last line,
+// however the editor split it into paragraphs) and deletes just that.
+function removeInserted(editor, text) {
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  // Success means one fewer Seivings text than before (an earlier screenshot's text may still be there).
+  const count = () => (("value" in editor && typeof editor.value === "string") ? editor.value : editor.textContent).split(HEADER).length - 1;
+  const before = count();
+  const last = lines[lines.length - 1];
+  if ("value" in editor && typeof editor.value === "string") {
+    const start = editor.value.lastIndexOf(HEADER);
+    if (start < 0) return false;
+    const end = editor.value.indexOf(last, start) + last.length;
+    editor.focus();
+    editor.setSelectionRange(start, end);
+    if (!document.execCommand("delete") || count() === before) editor.setRangeText("", start, end, "end");
+    return count() < before;
+  }
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n);
+  let from = -1;
+  for (let i = nodes.length - 1; i >= 0; i--) if (nodes[i].data.includes(HEADER)) { from = i; break; }
+  if (from < 0) return false;
+  // Walk forward line by line until the inserted text's last line.
+  let want = 0;
+  let endNode = null;
+  let endOffset = 0;
+  for (let i = from; i < nodes.length && !endNode; i++) {
+    let pos = i === from ? nodes[i].data.indexOf(HEADER) : 0;
+    while (want < lines.length) {
+      const at = nodes[i].data.indexOf(lines[want], pos);
+      if (at < 0) break;
+      pos = at + lines[want].length;
+      want++;
+    }
+    if (want === lines.length) { endNode = nodes[i]; endOffset = pos; }
+  }
+  if (!endNode) return false;
+  const range = document.createRange();
+  range.setStart(nodes[from], nodes[from].data.indexOf(HEADER));
+  range.setEnd(endNode, endOffset);
+  editor.focus();
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  if (!document.execCommand("delete") || count() === before) {
+    range.deleteContents(); // editors that ignore the command still see the change
+    editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContent" }));
+  }
+  return count() < before;
+}
+
 // Paste the image back for claude.ai to attach. If the site ignores a paste
 // made by an extension, the screenshot is still on the clipboard: the next
 // Ctrl+V within 30 seconds is left alone, so it goes straight to claude.ai.
@@ -140,7 +210,7 @@ function pasteFile(editor, file) {
   editor.focus();
   const dt = new DataTransfer();
   dt.items.add(file);
-  synthPaste(editor, dt);
+  return synthPaste(editor, dt); // true when the editor took it
 }
 
 function insertText(editor, text) {
@@ -157,39 +227,45 @@ function insertText(editor, text) {
   return (editor.value ?? editor.textContent) !== before ? "typed" : "failed";
 }
 
-async function record(saved) {
+async function record(saved, count) {
   const { stats = { count: 0, saved: 0 } } = await chrome.storage.local.get("stats");
-  await chrome.storage.local.set({ stats: { count: stats.count + 1, saved: stats.saved + Math.max(0, saved) } });
+  await chrome.storage.local.set({ stats: {
+    count: Math.max(0, stats.count + count),
+    saved: Math.max(0, stats.saved + (count > 0 ? Math.max(0, saved) : -Math.max(0, saved))),
+  } });
 }
 
 // A small note in the corner, in its own shadow root so claude.ai's styles
-// cannot touch it (and it cannot touch claude.ai).
+// cannot touch it (and it cannot touch claude.ai). Open, so assistive tools
+// and tests can reach its button; it holds no private data.
 const Toast = {
   host: null,
   show(message) {
     this.host?.remove();
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483647";
-    const root = host.attachShadow({ mode: "closed" });
+    const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
-      .t{font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;background:#1f2430;color:#f3f4f6;border-radius:10px;
-         padding:10px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:360px;display:flex;gap:10px;align-items:center}
-      b{color:#9db4ff;font-weight:600}button{font:inherit;font-size:13px;background:#3a4256;color:#fff;border:0;border-radius:7px;padding:5px 9px;cursor:pointer;white-space:nowrap}
-    </style><div class="t"><span><b>Seivings</b> <span class="m"></span></span></div>`;
+      .t{font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;background:#1a2221;color:#dfe6e3;border-radius:12px;
+         padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:380px;display:flex;gap:12px;align-items:center}
+      b{color:#e0b958;font-weight:600}
+      button{font:inherit;font-size:13px;background:#2a3331;color:#dfe6e3;border:1px solid rgba(223,230,227,.2);border-radius:8px;
+             padding:6px 10px;cursor:pointer;white-space:nowrap;transition:background-color 150ms}
+      button:hover{background:#34403e}button:focus-visible{outline:2px solid #e0b958;outline-offset:2px}
+    </style><div class="t" role="status"><span><b>Seivings</b> <span class="m"></span></span></div>`;
     root.querySelector(".m").textContent = message;
     document.documentElement.append(host);
     this.host = host;
     const timer = { id: 0 };
     return {
-      set: (text, { image }) => {
+      set: (text, { onImage } = {}) => {
         root.querySelector(".m").textContent = text;
         const box = root.querySelector(".t");
-        if (image) {
+        if (onImage) {
           const b = document.createElement("button");
           b.textContent = "Use the image instead";
           b.onclick = () => {
-            bypassUntil = Date.now() + 30000;
-            root.querySelector(".m").textContent = "Press Ctrl+Z to remove the text, then Ctrl+V to paste the image.";
+            root.querySelector(".m").textContent = onImage();
             b.remove();
             clearTimeout(timer.id);
             timer.id = setTimeout(() => host.remove(), 12000);
@@ -197,7 +273,7 @@ const Toast = {
           box.append(b);
         }
         clearTimeout(timer.id);
-        timer.id = setTimeout(() => host.remove(), image ? 9000 : 7000);
+        timer.id = setTimeout(() => host.remove(), onImage ? 20000 : 7000);
       },
     };
   },

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seivings privacy</title>
+<meta name="description" content="What Seivings does with your screenshots: it reads them on your own device and sends them nowhere.">
+<meta name="theme-color" content="#eef1f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1413" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<style>
+  main { max-width: 720px; padding-top: 48px; }
+  h1 { font-size: clamp(32px, 5vw, 44px); }
+  h2 { font-size: 21px; margin: 40px 0 12px; }
+  p, li { color: var(--ink-2); max-width: 65ch; }
+  ul { padding-left: 20px; }
+  li + li { margin-top: 6px; }
+  strong { color: var(--ink); font-weight: 560; }
+  .updated { margin-top: 12px; }
+  code { font: 14px var(--mono); background: var(--raised); padding: 2px 6px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="./" aria-label="Seivings home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M16 0a16 16 0 1 0 0 32a16 16 0 1 0 0-32Z M8 8h4v4h-4Z M8 14h4v4h-4Z M8 20h4v4h-4Z M14 8h4v4h-4Z M14 14h4v4h-4Z M14 20h4v4h-4Z M20 8h4v4h-4Z M20 14h4v4h-4Z M20 20h4v4h-4Z"/></svg>
+    <span translate="no">seivings</span>
+  </a>
+  <nav class="nav" aria-label="Site">
+    <a href="./">Try it</a>
+    <a href="teams.html">For teams</a>
+  </nav>
+</header>
+
+<main id="content">
+  <h1>Privacy</h1>
+  <p class="muted updated">Last updated 9 December 2026. Applies to the Seivings Chrome extension, this web page, and the Seivings command line, Python package and Claude Code plugin.</p>
+
+  <p><strong>In short:</strong> Seivings reads your screenshots on your own device. It does not send them, or the text it reads from them, to us or to anyone else. There are no accounts, no analytics and no ads.</p>
+
+  <h2>The Chrome extension</h2>
+  <ul>
+    <li><strong>What it reads.</strong> Only a screenshot you paste into the message box on claude.ai. It reads the words in it on your computer, inside the extension, and puts the text in the message box instead. It does not read anything else on the page, your conversations or other websites.</li>
+    <li><strong>What it sends.</strong> Nothing. The reading models are part of the extension, so it makes no network requests. What you then send to Claude is between you and Anthropic, as it is without Seivings.</li>
+    <li><strong>What it stores, on your computer only.</strong> Whether it is switched on; how many screenshots it converted and the tokens saved; and a one line record of the last paste (when it happened, what Seivings did and how long it took) so you can see what happened. It never stores the screenshot or its text.</li>
+    <li><strong>Permissions.</strong> Access to claude.ai, to catch the paste there; storage, for the settings and totals above; an offscreen page, where the reading runs; and scripting, to start Seivings in claude.ai tabs that were already open when you installed or updated it.</li>
+  </ul>
+
+  <h2>This web page</h2>
+  <p>The page reads your screenshot in your browser. The image is never uploaded. On your first visit it downloads the reading models (about 35 MB) from this site and keeps them in your browser. The site is hosted on GitHub Pages, which, like any web host, may keep standard server logs of visits.</p>
+
+  <h2>The command line, Python package and Claude Code plugin</h2>
+  <p>These run on your computer and read files locally. One exception you choose yourself: the experimental Claude engine (<code translate="no">--engine claude</code>), off by default, sends the image to Anthropic's API with your own API key, under Anthropic's terms.</p>
+
+  <h2>Changes and contact</h2>
+  <p>If this changes, this page will say so, with a new date. Questions: <a href="https://github.com/Ismaelnrj/Seivings/issues">open an issue on GitHub</a>.</p>
+</main>
+
+<footer class="foot">
+  <span>Seivings</span>
+  <a href="https://github.com/Ismaelnrj/Seivings/blob/main/LICENSE.md">License (FSL-1.1-ALv2)</a>
+  <a href="./">Try Seivings on a screenshot</a>
+</footer>
+</body>
+</html>

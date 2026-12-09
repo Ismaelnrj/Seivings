@@ -34,7 +34,14 @@ const MOCK = `<!doctype html><meta charset="utf-8"><title>Claude</title>
     const text = e.clipboardData.getData("text/plain");
     if (text) {
       e.preventDefault();
-      setTimeout(() => box.append(text), 50); // claude.ai also inserts a moment later
+      // claude.ai also inserts a moment later, one paragraph per line
+      setTimeout(() => {
+        for (const line of text.split("\\n")) {
+          const p = document.createElement("p");
+          p.textContent = line;
+          box.append(p);
+        }
+      }, 50);
     }
   });
 </script>`;
@@ -105,6 +112,20 @@ async function settle(page) {
   results.chart = { ...(await settle(page)), seconds: (Date.now() - t0) / 1000 };
   await page.close();
 
+  // "Use the image instead": one click takes the text out and attaches the picture.
+  page = await fresh();
+  await page.evaluate(() => { const p = document.createElement("p"); p.textContent = "Where is the deploy button?"; document.getElementById("box").append(p); });
+  await paste(page, path.join(fixtures, "chat.png"));
+  await settle(page);
+  await page.waitForFunction(() => document.getElementById("box").textContent.includes("[Screenshot as text"), null, { timeout: 30000 }).catch(() => {});
+  await page.getByRole("button", { name: "Use the image instead" }).click({ timeout: 10000 }).catch((e) => { results.useImageError = e.message.split("\n")[0]; });
+  await page.waitForTimeout(500);
+  results.useImage = await page.evaluate(() => ({
+    text: document.getElementById("box").textContent,
+    attachments: document.querySelectorAll(".attachment").length,
+  }));
+  await page.close();
+
   page = await fresh();
   await paste(page, path.join(fixtures, "chat.png"), { withText: "copied from a web page" });
   results.mixedClipboard = await settle(page);
@@ -126,6 +147,8 @@ async function settle(page) {
     && results.screenshot.attachments === 0
     && results.switches.attachments === 1 && !results.switches.text
     && results.chart.attachments === 1 && !results.chart.text
+    && results.useImage.attachments === 1 && !results.useImage.text.includes("[Screenshot as text")
+    && results.useImage.text.includes("Where is the deploy button?") // what the person typed stays
     && results.mixedClipboard.attachments === 1 && results.disabled.attachments === 1
     && (results.stats?.stats?.count || 0) === 1;
   console.log(ok ? "PASS" : "FAIL");

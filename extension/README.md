@@ -19,7 +19,9 @@ If nothing happens, click the extension's icon: **Last paste on claude.ai**
 says what it saw and why it did or did not convert.
 
 A small note in the corner says how many tokens it saved. **Use the image
-instead** brings the image back: press Ctrl+Z to remove the text, then Ctrl+V.
+instead** brings the picture back in one click: it takes the text out (what you
+typed stays) and pastes the screenshot. If claude.ai does not let it, the note
+says which keys finish the job (Ctrl+Z, Ctrl+V).
 The extension's icon has an on/off switch and a running total.
 
 ## How it works

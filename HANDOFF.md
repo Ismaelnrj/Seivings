@@ -23,7 +23,7 @@ Owner: Ismaelnrj (GitHub). Repository: `Ismaelnrj/Seivings` (public). Package: `
 | Item | State |
 |---|---|
 | PyPI | `0.1.0` to `0.2.5` published through trusted publishing (`.github/workflows/release.yml`, environment `pypi`); 0.2.5 checked with a clean install |
-| `main` | `6e18552`, version 0.2.6 (pull requests #1 to #10 merged, 2026-12-09): new look, extension 0.1.5, plugin 0.2.6, Store kit, privacy page. Release `v0.2.6` not needed yet (only the plugin starter file changed; PyPI stays 0.2.5) |
+| `main` | `0473e10`, version 0.2.6 (pull requests #1 to #12 merged, 2026-12-10): new look, extension 0.1.6, plugin 0.2.6, Store kit, privacy page, review fixes, icon glyph rule. Release `v0.2.6` being published by the owner (PyPI) |
 | Working branch | `ccr-3689a9dc-k0oyq3`, even with `main` apart from this file |
 | Tests | 85 pass, 1 skipped here (live API test, opt in with `SEIVINGS_LIVE=1`); CI runs Ubuntu (3.10, 3.13), Windows and macOS (3.13) |
 | Local engine (default) | RapidOCR: 1.5% of words missed on real UI screenshots (Tesseract 9.1%); reads checkbox, radio and switch state (97% on 90 controls, 0 false marks on 34 traps) |

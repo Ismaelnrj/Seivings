@@ -68,3 +68,4 @@ jobs:
         run: |
           python extension/build.py
           node extension/test.cjs extension/dist tests/fixtures
+          node web/text.test.mjs

@@ -139,8 +139,24 @@ export function sideways(lines) {
 }
 
 /** Everything the page shows for one image. */
+// Han, kana and Hangul. A screenshot's icons (a copy button, a share arrow)
+// are sometimes read as one of these characters.
+const CJK = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]/;
+const LATIN = /[A-Za-z\u00c0-\u024f]/g;
+
+// Drops a line that is a single CJK character on a page with no other CJK
+// text and plenty of Latin text: almost surely an icon misread, not writing.
+// Same rule as the Python engine (ocr._drop_icon_glyphs).
+export function dropIconGlyphs(lines) {
+  const lone = (l) => { const t = l.text.trim(); return [...t].length === 1 && CJK.test(t); };
+  const rest = lines.filter((l) => !lone(l)).map((l) => l.text).join("");
+  if (CJK.test(rest) || (rest.match(LATIN) || []).length < 20) return lines;
+  return lines.filter((l) => !lone(l));
+}
+
 export function convert(ocrResult) {
-  const { lines, width, height, graphics = 0, controls = 0 } = ocrResult;
+  const { width, height, graphics = 0, controls = 0 } = ocrResult;
+  const lines = dropIconGlyphs(ocrResult.lines);
   const text = toText(readingOrder(lines));
   const original = imageTokens(width, height);
   const tokens = textTokens(text);

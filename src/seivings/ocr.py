@@ -13,6 +13,7 @@ multi column screens, indentation and alignment for code and tables.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -259,7 +260,26 @@ def _run_rapid(img: Image.Image) -> OCRResult:
                               conf=float(score) * 100, block=0, par=0, line=i))
         if words:
             lines.append(words)
-    return OCRResult(words=_reading_order(lines), width=width, height=height)
+    return OCRResult(words=_reading_order(_drop_icon_glyphs(lines)), width=width, height=height)
+
+
+# Han, kana and Hangul. A screenshot's icons (a copy button, a share arrow)
+# are sometimes read as one of these characters.
+_CJK = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]")
+_LATIN = re.compile(r"[A-Za-z\u00c0-\u024f]")
+
+
+def _drop_icon_glyphs(lines: list[list[Word]]) -> list[list[Word]]:
+    """Drops a line that is a single CJK character on a page with no other
+    CJK text and plenty of Latin text: almost surely an icon misread, not
+    writing. Kept whenever the page has CJK writing elsewhere."""
+    def lone(line):
+        text = "".join(w.text for w in line).strip()
+        return len(text) == 1 and bool(_CJK.match(text))
+    rest = "".join(w.text for line in lines if not lone(line) for w in line)
+    if _CJK.search(rest) or len(_LATIN.findall(rest)) < 20:
+        return lines
+    return [line for line in lines if not lone(line)]
 
 
 def _reading_order(lines: list[list[Word]]) -> list[Word]:

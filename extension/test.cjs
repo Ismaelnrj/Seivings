@@ -124,6 +124,24 @@ async function settle(page) {
     text: document.getElementById("box").textContent,
     attachments: document.querySelectorAll(".attachment").length,
   }));
+  // A screenshot pasted right after a swap is converted as usual.
+  await paste(page, path.join(fixtures, "chat.png"));
+  await page.waitForFunction(() => document.getElementById("box").textContent.includes("[Screenshot as text"), null, { timeout: 30000 }).catch(() => {});
+  results.afterSwap = await page.evaluate(() => document.getElementById("box").textContent.includes("[Screenshot as text"));
+  await page.close();
+
+  // Text the person already edited is never deleted by guesswork, and the picture is not pasted on top of it.
+  page = await fresh();
+  await paste(page, path.join(fixtures, "chat.png"));
+  await settle(page);
+  await page.waitForFunction(() => document.getElementById("box").textContent.includes("[Screenshot as text"), null, { timeout: 30000 }).catch(() => {});
+  await page.evaluate(() => { const ps = document.querySelectorAll("#box p"); ps[ps.length - 1].textContent = "edited by me"; });
+  await page.getByRole("button", { name: "Use the image instead" }).click({ timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  results.editedSwap = await page.evaluate(() => ({
+    kept: document.getElementById("box").textContent.includes("edited by me"),
+    attachments: document.querySelectorAll(".attachment").length,
+  }));
   await page.close();
 
   page = await fresh();
@@ -149,8 +167,12 @@ async function settle(page) {
     && results.chart.attachments === 1 && !results.chart.text
     && results.useImage.attachments === 1 && !results.useImage.text.includes("[Screenshot as text")
     && results.useImage.text.includes("Where is the deploy button?") // what the person typed stays
+    && results.afterSwap === true
+    && results.editedSwap.kept && results.editedSwap.attachments === 0
     && results.mixedClipboard.attachments === 1 && results.disabled.attachments === 1
-    && (results.stats?.stats?.count || 0) === 1;
+    // Totals: the first screenshot (1), the swapped one undone (0), the one pasted after
+    // the swap (1), and the edited one, left alone so not undone (1).
+    && (results.stats?.stats?.count || 0) === 3;
   console.log(ok ? "PASS" : "FAIL");
   process.exitCode = ok ? 0 : 1;
 })();

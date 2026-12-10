@@ -137,13 +137,19 @@ function synthPaste(editor, dt) {
 // If the site does not let either step happen, say which keys finish the job.
 function useImage(editor, file, text, saved) {
   const removed = removeInserted(editor, text);
-  bypassUntil = Date.now() + 30000;
-  const attached = pasteFile(editor, file);
+  if (!removed) {
+    // The text was changed or moved: never delete by guesswork, and never
+    // add the picture on top of it. The next Ctrl+V passes the picture through.
+    bypassUntil = Date.now() + 30000;
+    note("switched to the image", { removed, attached: false });
+    return "The text was changed, so it was left alone. Delete it, then press Ctrl+V to paste the picture.";
+  }
   record(saved, -1); // undo this conversion in the totals
+  const attached = pasteFile(editor, file);
+  // Only when the picture did not go in does the next Ctrl+V skip Seivings.
+  bypassUntil = attached ? 0 : Date.now() + 30000;
   note("switched to the image", { removed, attached });
-  if (removed && attached) return "Sent the picture instead.";
-  if (removed) return "Took the text out. Press Ctrl+V to paste the picture.";
-  return attached ? "Pasted the picture. Press Ctrl+Z to take the text out." : "Press Ctrl+Z to take the text out, then Ctrl+V to paste the picture.";
+  return attached ? "Sent the picture instead." : "Took the text out. Press Ctrl+V to paste the picture.";
 }
 
 // Finds the text Seivings inserted (its header line through its last line,
@@ -156,8 +162,9 @@ function removeInserted(editor, text) {
   const last = lines[lines.length - 1];
   if ("value" in editor && typeof editor.value === "string") {
     const start = editor.value.lastIndexOf(HEADER);
-    if (start < 0) return false;
-    const end = editor.value.indexOf(last, start) + last.length;
+    const lastAt = start < 0 ? -1 : editor.value.indexOf(last, start);
+    if (lastAt < 0) return false; // changed since it was inserted
+    const end = lastAt + last.length;
     editor.focus();
     editor.setSelectionRange(start, end);
     if (!document.execCommand("delete") || count() === before) editor.setRangeText("", start, end, "end");

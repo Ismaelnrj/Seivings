@@ -4,7 +4,7 @@ Everything the Developer Dashboard asks for, ready to paste. Check each field ag
 
 ## Package
 
-`extension/seivings-extension.zip`, built with `python extension/build.py` (version from `extension/manifest.json`).
+`extension/seivings-extension.zip`, built with `python extension/build.py` (version 0.1.6, from `extension/manifest.json`).
 
 ## Store listing tab
 
@@ -14,6 +14,8 @@ Everything the Developer Dashboard asks for, ready to paste. Check each field ag
 - **Language:** English
 - **Description:**
 
+> Longer Claude chats before you hit your limit: paste screenshots as text, automatically.
+>
 > Every screenshot you paste into Claude is read as a picture, and a picture costs a lot: about 1,200 to 4,800 tokens each time Claude reads it. Most screenshots are just words, and the words alone cost about 100 to 400.
 >
 > Seivings reads the words on your own computer the moment you paste a screenshot into claude.ai, and puts the text in the message box instead. On everyday screenshots that is 74% to 84% fewer tokens in our tests, which means longer chats before you reach your usage limit, or a smaller bill if you pay per token.

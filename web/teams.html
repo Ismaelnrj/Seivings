@@ -142,6 +142,7 @@
       <div class="sift" role="status" aria-live="polite">
         <div class="total" id="dollars"></div>
         <div class="detail" id="detail"></div>
+        <div class="detail" id="fit"></div>
         <div class="row"><span class="label">Screenshots as images</span><span class="num" id="before"></span><span class="bar"></span></div>
         <div class="sieve" aria-hidden="true"></div>
         <div class="row"><span class="label">With Seivings</span><span class="num text" id="after"></span><span class="bar text" id="afterBar"></span></div>
@@ -183,14 +184,15 @@
   <section class="band" id="pilot" aria-labelledby="pilot-title">
     <div class="pilot">
       <div>
-        <h2 id="pilot-title">A 30 day pilot</h2>
-        <p id="price">A fixed price, agreed before we start. If it does not save you more than it costs, you do not pay.</p>
+        <h2 id="pilot-title">A 30 day pilot: €99</h2>
+        <p id="price">If Seivings saves you less than €99 in those 30 days, you pay nothing. If you continue, the €99 counts toward your first month.</p>
+        <p class="muted">For teams the calculator shows saving $150 a month or more. After the pilot, plans start at €49 a month: support, updates, the extension for your whole team and a monthly savings report. Prices exclude VAT.</p>
         <a class="btn primary" id="contact" href="https://github.com/Ismaelnrj/Seivings/issues/new?title=Pilot%20request">Ask for a pilot</a>
       </div>
       <ol class="steps">
         <li>We set Seivings up in your workflow.</li>
         <li>We tune it on your real screenshots.</li>
-        <li>You get a report of the tokens and money saved.</li>
+        <li>You get a report of the tokens and money saved, and decide.</li>
       </ol>
     </div>
   </section>
@@ -224,6 +226,9 @@
     $("before").textContent = `${millions(before)}, ${money((before / 1e6) * price)}`;
     $("after").textContent = `${millions(before - saved)}, ${money(((before - saved) / 1e6) * price)}`;
     $("afterBar").style.setProperty("--w", `${before > 0 ? (100 * (before - saved)) / before : 100}%`);
+    $("fit").textContent = dollars >= 150
+      ? "Your team qualifies for the pilot: it would pay for itself in the first month."
+      : "Below $150 a month the pilot would not pay for itself yet; the free tools are the better fit.";
   }
   for (const id of ["shots", "size", "model", "reads", "share", "cache"]) $(id).addEventListener("input", update);
   update();

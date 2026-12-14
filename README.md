@@ -137,6 +137,16 @@ When the verdict says the text would lose something, such as a chart, Seivings l
 
 On the author's Windows PC, Seivings estimated two everyday screenshots at about 1,408 and 2,340 image tokens, and their text at 362 and 390 tokens (74% and 83% fewer).
 
+### Several screenshots: text plus one small picture
+
+When you need Claude to see where things are or how they look, but you have several screenshots, send their text together with one small, numbered contact sheet instead of the full pictures:
+
+```bash
+seivings -c --sheet sheet.png shot1.png shot2.png shot3.png
+```
+
+The text is copied to the clipboard, each part headed with its tile number (`==> 3. shot3.png <==`), and `sheet.png` holds all the screenshots shrunk onto one picture, numbered in the same order. Paste the text and attach `sheet.png`. On six test screenshots (`evals/qa-run-screenshots` plus `tests/fixtures/settings.png`) the sheet costs about 336 tokens and the text about 334, against about 24,686 for the six full pictures, by Anthropic's formula. Whether answers about layout stay as good is not measured yet; until it is, send the original when the details matter.
+
 ## Use with AI agents
 
 ### Claude Code plugin (automatic)

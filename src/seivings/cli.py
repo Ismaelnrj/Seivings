@@ -27,6 +27,7 @@ examples:
   seivings --engine claude shot.png       whole picture transform (needs ANTHROPIC_API_KEY)
   seivings -e claude --model claude-haiku-5-5 a.png   cheapest Claude transform
   seivings --mode code snippet.png        keep indentation (code, terminals, tables)
+  seivings --sheet sheet.png a.png b.png  the text, plus one small numbered picture of all of them
   seivings report.pdf -o out/             write out/report.pdf.txt
   seivings docs/ --json                   every supported file in a folder, as JSON
   seivings -c                             replace the screenshot on the clipboard with its
@@ -95,9 +96,41 @@ def build_parser() -> argparse.ArgumentParser:
                     help="put the text on the clipboard instead of printing it; with no files, "
                          "convert the image on the clipboard. Text the verdict does not trust "
                          "(review, keep_original) is left out, so the image stays")
+    ap.add_argument("--sheet", metavar="FILE",
+                    help="also save one small, numbered contact sheet of the images (PNG): "
+                         "send it with the text when where things are or how they look matters")
     ap.add_argument("-q", "--quiet", action="store_true", help="no savings summary on stderr")
     ap.add_argument("--version", action="version", version=f"seivings {__version__}")
     return ap
+
+
+def _write_sheet(target: str, jobs: list[tuple[str, object]], quiet: bool) -> int:
+    """Saves the contact sheet of the image jobs (PDFs and Word files are left out)."""
+    from PIL import Image, ImageOps
+
+    from . import sheet as contact
+    from .tokens import image_tokens
+
+    images = []
+    for _label, item in jobs:
+        if isinstance(item, Path):
+            if item.suffix.lower() not in core.IMAGE_EXTS:
+                continue
+            with Image.open(item) as im:
+                images.append(ImageOps.exif_transpose(im).convert("RGB"))
+        else:
+            images.append(item)
+    if not images:
+        print("seivings: --sheet needs at least one image", file=sys.stderr)
+        return 2
+    picture = contact.make_sheet(images)
+    picture.save(target, "PNG", optimize=True)
+    if not quiet:
+        full = sum(image_tokens(im.width, im.height) for im in images)
+        print(f"sheet | {len(images)} image{'s' if len(images) > 1 else ''} | "
+              f"~{contact.sheet_tokens(picture):,} tok (full images ~{full:,} tok) | saved to {target}",
+              file=sys.stderr)
+    return 0
 
 
 def _fence(text: str, lang: str | None) -> str:
@@ -151,6 +184,12 @@ def _run(argv: list[str] | None) -> int:
     sink = io.StringIO() if args.copy else sys.stdout
     failed = 0
     multi = len(jobs) > 1
+    # With --sheet, each text header carries its tile number on the sheet.
+    tile = {}
+    if args.sheet:
+        for label, item in jobs:
+            if not isinstance(item, Path) or item.suffix.lower() in core.IMAGE_EXTS:
+                tile[label] = len(tile) + 1
     for label, item in jobs:
         try:
             opts = dict(mode=args.mode, lang=args.lang, tier=args.tier, engine=args.engine,
@@ -180,7 +219,7 @@ def _run(argv: list[str] | None) -> int:
             left_out.append((label, res.verdict))
         else:
             if multi:
-                print(f"==> {label} <==", file=sink)
+                print(f"==> {tile[label]}. {label} <==" if label in tile else f"==> {label} <==", file=sink)
             print(body, file=sink)
             if multi:
                 print(file=sink)
@@ -208,6 +247,11 @@ def _run(argv: list[str] | None) -> int:
                      else "send the image itself")
             print(f"seivings: {label}: not copied (verdict {verdict}, see the note above); {where}",
                   file=sys.stderr)
+
+    if args.sheet:
+        code = _write_sheet(args.sheet, jobs, quiet=args.quiet)
+        if code:
+            return code
 
     if not args.quiet and len(results) > 1:
         # Only files worth converting count: for the rest you would send the original.
